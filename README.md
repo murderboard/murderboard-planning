@@ -1,1 +1,75 @@
 # murderboard-planning
+
+A local-first planner for murder mysteries. Plot cards (victims, suspects, evidence, locations), place the reveals chapter by chapter, keep the plan honest as the draft shifts, and generate the story bible and published Murder Board images from it.
+
+The full plan is in [docs/PLAN.md](docs/PLAN.md).
+
+## Status
+
+Milestones 0 to 6 are in place on `feature/mvp`:
+
+- a Story tab to add, rename, reorder and delete acts, chapters and scenes and edit the details briefings use, plus the beat planner, with a needs-attention list
+- the board, with hand-pinned layouts per chapter
+- "known at chapter" for the reader and the protagonist, and a card drawer
+- publishing: **Publish chapter** (Export tab) freezes the reader's view of the board as a snapshot and saves it as `boards/NN-title.png`, `.svg` and `.json` in the output folder
+- an interactive board: `board/index.html`, one self-contained file with every published chapter embedded and a chapter slider (new cards and facts highlighted, click a card for details); host it anywhere or open it from disk
+- suspicion levels (set by hand per chapter), a timeline of what really happened, and the export:
+  `project.json`, a bible page per card, a briefing per chapter, the timeline and an answer key
+
+### Publishing
+
+A snapshot is built only from what the reader has been shown (names, surface text, revealed connections, suspicion level, pinned positions), never true readings or private notes. It is stored as data, so rearranging the board later does not change a board you already published. Publishing again keeps the old snapshot and takes a new one. Publishing marks that chapter's beats published, so later edits to them ask for confirmation. Images are drawn with `@resvg/resvg-js` and use system fonts (Georgia on a Mac).
+
+### Interactive board
+
+Publishing a chapter also rewrites `board/index.html` in the output folder, and the Export tab links to a live copy. It is built only from snapshots, so it cannot show anything the reader has not seen. It makes no network requests. A version that reads new chapters from a URL, so you don't re-host after each publish, is not built yet.
+
+### Export
+
+The **Export** tab previews any chapter briefing and writes the generated files to `output/` (override with `MURDERBOARD_OUTPUT`). A manifest, `.murderboard-export.json`, records what was generated, so regenerating removes only files the tool made earlier. Briefings, card pages and the answer key are for the author and include true readings and private notes; keep `output/` out of anything you share.
+
+There is no "culprit" field yet, so the answer key lists every fact whose true reading differs from what the reader sees, plus private notes.
+
+## Setup
+
+Requires Node 22 or newer (`.nvmrc` is set).
+
+```sh
+npm install
+npm run dev        # web on your network (phone-friendly), API on loopback http://127.0.0.1:8787
+npm run dev:local  # everything on this machine only
+```
+
+On first run the web page asks you to name a project and creates it with three acts. You can also run `npm run db:seed` to create an "Untitled mystery".
+
+`better-sqlite3` is a native module. `npm install` normally downloads a prebuilt binary for your machine; if it has to compile instead, you need the Xcode command line tools (`xcode-select --install`).
+
+## Using it on your phone
+
+`npm run dev` listens on your network. On the same Wi-Fi, open the `Network:` address Vite prints (for example `http://192.168.1.23:5173`), or find your laptop's address with `ipconfig getifaddr en0`. Allow incoming connections if macOS asks. Only the web server is exposed: it forwards `/api` to the API, which stays on loopback. There is no login, so anyone on the same network can open and edit it. On a network you don't trust, use `npm run dev:local`, which serves only this machine.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | API and web together, web reachable from your network |
+| `npm run dev:local` | API and web together, this machine only |
+| `npm test` | All tests (Vitest) |
+| `npm run typecheck` | TypeScript project build check |
+| `npm run build` | Production build of the web app |
+| `npm run db:generate` | Generate a SQL migration after editing `packages/core/src/schema.ts` |
+| `npm run db:seed` | Create an empty project if the database has none |
+
+## Layout
+
+```
+packages/core   schema, migrations, database helpers, project logic (shared by everything)
+apps/api        small Hono API on loopback only; no auth, it is a local tool
+apps/web        Vite and React UI
+data/           the SQLite working file (data/murderboard.db) lives here and is not committed
+docs/           plan and design notes
+```
+
+The database lives at `data/murderboard.db`. Set `MURDERBOARD_DB` to use a different file.
+
+Migrations are applied automatically whenever the database is opened.

@@ -1,0 +1,183 @@
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import type { Db } from './db';
+import { logChange } from './changelog';
+import { ConfirmationRequiredError, NotFoundError, ValidationError, assertOneOf, requireText } from './errors';
+import { newId } from './ids';
+import { positionBetween } from './positions';
+import {
+  CANON_STATUSES,
+  CARD_TYPES,
+  FACT_TAGS,
+  beats,
+  cards,
+  facts,
+  projects,
+  type CanonStatus,
+  type CardType,
+  type FactTag,
+} from './schema';
+
+export type Card = typeof cards.$inferSelect;
+export type Fact = typeof facts.$inferSelect;
+
+export function getCard(db: Db, id: string): Card {
+  const card = db.select().from(cards).where(eq(cards.id, id)).get();
+  if (!card) throw new NotFoundError('Card not found.');
+  return card;
+}
+
+export function getFact(db: Db, id: string): Fact {
+  const fact = db.select().from(facts).where(eq(facts.id, id)).get();
+  if (!fact) throw new NotFoundError('Fact not found.');
+  return fact;
+}
+
+export function createCard(db: Db, input: { projectId: string; type: CardType; name: string }): Card {
+  const name = requireText(input.name, 'name');
+  assertOneOf(input.type, CARD_TYPES, 'type');
+  return db.transaction((tx) => {
+    if (!tx.select().from(projects).where(eq(projects.id, input.projectId)).get()) {
+      throw new NotFoundError('Project not found.');
+    }
+    const card = tx.insert(cards).values({ id: newId(), projectId: input.projectId, type: input.type, name }).returning().get();
+    logChange(tx, { projectId: input.projectId, entityType: 'card', entityId: card.id, change: { op: 'create', type: card.type, name } });
+    return card;
+  });
+}
+
+export interface CardPatch {
+  name?: string;
+  type?: CardType;
+  privateNotes?: string | null;
+  image?: string | null;
+  aliases?: string[];
+  canonStatus?: CanonStatus;
+}
+
+export function updateCard(db: Db, id: string, patch: CardPatch): Card {
+  const existing = getCard(db, id);
+  const set: Partial<typeof cards.$inferInsert> = {};
+  if (patch.name !== undefined) set.name = requireText(patch.name, 'name');
+  if (patch.type !== undefined) {
+    assertOneOf(patch.type, CARD_TYPES, 'type');
+    set.type = patch.type;
+  }
+  if (patch.canonStatus !== undefined) {
+    assertOneOf(patch.canonStatus, CANON_STATUSES, 'canonStatus');
+    set.canonStatus = patch.canonStatus;
+  }
+  if (patch.aliases !== undefined) {
+    if (!Array.isArray(patch.aliases) || patch.aliases.some((a) => typeof a !== 'string')) {
+      throw new ValidationError('"aliases" must be a list of text.');
+    }
+    set.aliases = patch.aliases.map((a) => a.trim()).filter(Boolean);
+  }
+  for (const key of ['privateNotes', 'image'] as const) {
+    const v = patch[key];
+    if (v === undefined) continue;
+    if (v !== null && typeof v !== 'string') throw new ValidationError(`"${key}" must be text or null.`);
+    set[key] = v === null || v.trim() === '' ? null : v;
+  }
+  if (Object.keys(set).length === 0) return existing;
+
+  return db.transaction((tx) => {
+    const updated = tx.update(cards).set(set).where(eq(cards.id, id)).returning().get();
+    logChange(tx, { projectId: existing.projectId, entityType: 'card', entityId: id, change: { op: 'update', patch: set } });
+    return updated;
+  });
+}
+
+/** Beats point at cards and facts without a foreign key, so they are removed here. */
+function beatsForTargets(db: Db, cardId: string, factIds: string[]) {
+  const clauses = [and(eq(beats.targetType, 'card'), eq(beats.targetId, cardId))];
+  if (factIds.length > 0) clauses.push(and(eq(beats.targetType, 'fact'), inArray(beats.targetId, factIds)));
+  return db.select().from(beats).where(or(...clauses)).all();
+}
+
+export function deleteCard(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): { removedBeats: number } {
+  const card = getCard(db, id);
+  const factIds = db.select({ id: facts.id }).from(facts).where(eq(facts.cardId, id)).all().map((f) => f.id);
+  const doomed = beatsForTargets(db, id, factIds);
+  const published = doomed.filter((b) => b.status === 'published').length;
+  if (published > 0 && !opts.confirmPublished) {
+    throw new ConfirmationRequiredError(`${published} published beat${published === 1 ? '' : 's'} involve "${card.name}". Readers have already seen ${published === 1 ? 'it' : 'them'}.`);
+  }
+  return db.transaction((tx) => {
+    if (doomed.length > 0) tx.delete(beats).where(inArray(beats.id, doomed.map((b) => b.id))).run();
+    tx.delete(cards).where(eq(cards.id, id)).run();
+    logChange(tx, { projectId: card.projectId, entityType: 'card', entityId: id, change: { op: 'delete', name: card.name, removedBeats: doomed.length } });
+    return { removedBeats: doomed.length };
+  });
+}
+
+export interface CreateFactInput {
+  cardId: string;
+  surfaceText: string;
+  /** What it really means. Leave out when the surface reading is accurate. */
+  trueText?: string | null;
+  tag?: FactTag;
+}
+
+export function createFact(db: Db, input: CreateFactInput): Fact {
+  const surfaceText = requireText(input.surfaceText, 'surfaceText');
+  const tag = input.tag ?? 'true';
+  assertOneOf(tag, FACT_TAGS, 'tag');
+  const trueText = typeof input.trueText === 'string' && input.trueText.trim() ? input.trueText.trim() : null;
+
+  return db.transaction((tx) => {
+    const card = tx.select().from(cards).where(eq(cards.id, input.cardId)).get();
+    if (!card) throw new NotFoundError('Card not found.');
+    const last = tx.select().from(facts).where(eq(facts.cardId, input.cardId)).orderBy(asc(facts.position)).all().at(-1);
+    const fact = tx
+      .insert(facts)
+      .values({ id: newId(), cardId: input.cardId, surfaceText, trueText, tag, position: positionBetween(last?.position) })
+      .returning()
+      .get();
+    logChange(tx, { projectId: card.projectId, entityType: 'fact', entityId: fact.id, change: { op: 'create', cardId: card.id, surfaceText } });
+    return fact;
+  });
+}
+
+export interface FactPatch {
+  surfaceText?: string;
+  trueText?: string | null;
+  tag?: FactTag;
+}
+
+export function updateFact(db: Db, id: string, patch: FactPatch): Fact {
+  const existing = getFact(db, id);
+  const set: Partial<typeof facts.$inferInsert> = {};
+  if (patch.surfaceText !== undefined) set.surfaceText = requireText(patch.surfaceText, 'surfaceText');
+  if (patch.trueText !== undefined) {
+    if (patch.trueText !== null && typeof patch.trueText !== 'string') throw new ValidationError('"trueText" must be text or null.');
+    set.trueText = patch.trueText === null || patch.trueText.trim() === '' ? null : patch.trueText.trim();
+  }
+  if (patch.tag !== undefined) {
+    assertOneOf(patch.tag, FACT_TAGS, 'tag');
+    set.tag = patch.tag;
+  }
+  if (Object.keys(set).length === 0) return existing;
+
+  const card = getCard(db, existing.cardId);
+  return db.transaction((tx) => {
+    const updated = tx.update(facts).set(set).where(eq(facts.id, id)).returning().get();
+    logChange(tx, { projectId: card.projectId, entityType: 'fact', entityId: id, change: { op: 'update', patch: set } });
+    return updated;
+  });
+}
+
+export function deleteFact(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): { removedBeats: number } {
+  const fact = getFact(db, id);
+  const card = getCard(db, fact.cardId);
+  const doomed = db.select().from(beats).where(and(eq(beats.targetType, 'fact'), eq(beats.targetId, id))).all();
+  const published = doomed.filter((b) => b.status === 'published').length;
+  if (published > 0 && !opts.confirmPublished) {
+    throw new ConfirmationRequiredError(`${published} published beat${published === 1 ? '' : 's'} involve this fact. Readers have already seen ${published === 1 ? 'it' : 'them'}.`);
+  }
+  return db.transaction((tx) => {
+    if (doomed.length > 0) tx.delete(beats).where(inArray(beats.id, doomed.map((b) => b.id))).run();
+    tx.delete(facts).where(eq(facts.id, id)).run();
+    logChange(tx, { projectId: card.projectId, entityType: 'fact', entityId: id, change: { op: 'delete', surfaceText: fact.surfaceText, removedBeats: doomed.length } });
+    return { removedBeats: doomed.length };
+  });
+}
