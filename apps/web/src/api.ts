@@ -1,5 +1,5 @@
 import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
-import type { BoardData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
+import type { Audience, BoardData, CardDetail, KnownData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
 
 /** An error from the API. `code` is "confirmation_required" when a published beat is involved. */
 export class ApiError extends Error {
@@ -68,4 +68,8 @@ export const api = {
   updateConnection: (id: string, patch: ConnectionPatch) => send('PATCH', `/api/connections/${id}`, patch),
   revealConnection: (id: string, nodeId: string | null, confirmPublished = false) => send('PUT', `/api/connections/${id}/reveal`, { nodeId, confirmPublished }),
   deleteConnection: (id: string, confirmPublished = false) => send('DELETE', `/api/connections/${id}${confirmQuery(confirmPublished)}`),
+
+  known: (projectId: string, scope: string | null, audience: Audience) =>
+    request<KnownData>(`/api/projects/${projectId}/known?scope=${scope ?? 'overview'}&audience=${audience}`),
+  cardDetail: (cardId: string) => request<CardDetail>(`/api/cards/${cardId}/detail`),
 };

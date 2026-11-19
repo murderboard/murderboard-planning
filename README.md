@@ -10,7 +10,9 @@ Milestone 1 (structure view and beat planner): add acts and chapters, add cards 
 
 Milestone 2 (board with per-chapter layouts): a Board tab with a chapter scrubber. The board shows the cards the reader has met by the end of the chosen chapter (from introduce and retire beats; a retired card either leaves or stays marked resolved, your choice per beat). Drag cards to pin them for that chapter; later chapters follow the pin until they have their own, and the overview has its own layout. Drag from a card's right dot to another card to connect them, choose the chapter where the link is revealed, and tag it with a type, label and whether the reader should infer it. New cards are placed next to the cards they connect to until you pin them.
 
-Not built yet: the "what do we know at chapter N" view (M3), story bible and chapter briefing export (M4).
+Milestone 3 (known at chapter and card drawer): a "Known at chapter" tab shows what the reader (or the protagonist, via a toggle) has learned by the end of a chapter, grouped by card, with a "changed in this chapter" list. A fact shows its surface text until a reframe or resolve beat reveals more, and the view never includes true readings that no beat has revealed, fact tags or private notes. Click any card name (planner, board or known view) to open the card drawer: edit the card and its private notes, edit each fact's surface and true readings, see the card's beat timeline, connections and warnings.
+
+Not built yet: story bible and chapter briefing export (M4), suspicion levels (set per chapter; arrives with the briefing).
 
 ## Setup
 

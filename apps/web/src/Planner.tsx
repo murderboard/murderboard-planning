@@ -10,6 +10,7 @@ export interface PlannerHandlers {
   onReorderNode: (nodeId: string, direction: 'earlier' | 'later') => void;
   onDeleteNode: (nodeId: string) => void;
   onAddFact: (cardId: string, surfaceText: string) => void;
+  onOpenCard: (cardId: string) => void;
 }
 
 interface Row {
@@ -141,7 +142,9 @@ function RowCells({
       <div className={`row-label ${isCard ? 'card-row' : 'fact-row'}`} role="rowheader">
         {isCard ? (
           <>
-            <strong>{row.card.card.name}</strong>
+            <button type="button" className="link name" aria-label={`Open ${row.card.card.name}`} onClick={() => handlers.onOpenCard(row.card.card.id)}>
+              <strong>{row.card.card.name}</strong>
+            </button>
             <span className="muted small">{row.card.card.type}</span>
             <AddFact onAdd={(text) => handlers.onAddFact(row.card.card.id, text)} cardName={row.card.card.name} />
           </>

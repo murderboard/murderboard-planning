@@ -5,6 +5,8 @@ import { api } from './api';
 import { AttentionPanel } from './Attention';
 import { BeatEditor } from './BeatEditor';
 import { BoardView } from './BoardView';
+import { CardDrawer } from './CardDrawer';
+import { KnownView } from './KnownView';
 import { CARD_TYPES } from './constants';
 import { PlannerGrid, type PlannerHandlers } from './Planner';
 
@@ -79,7 +81,8 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
 }
 
 function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<void> }) {
-  const [view, setView] = useState<'planner' | 'board'>('planner');
+  const [view, setView] = useState<'planner' | 'board' | 'known'>('planner');
+  const [drawerCardId, setDrawerCardId] = useState<string | null>(null);
   const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const projectId = data.project.id;
@@ -123,6 +126,7 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
       void act(() => withConfirm((c) => api.deleteNode(nodeId, c)));
     },
     onAddFact: (cardId, surfaceText) => void act(() => api.addFact(cardId, { surfaceText })),
+    onOpenCard: setDrawerCardId,
   };
 
   const selectAttention = (item: AttentionItem) => setSelectedBeatId(item.beatIds[0] ?? null);
@@ -142,13 +146,17 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
         </p>
       )}
       <nav className="tabs" role="tablist" aria-label="View">
-        {(['planner', 'board'] as const).map((v) => (
+        {(['planner', 'board', 'known'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
-            {v === 'planner' ? 'Beat planner' : 'Board'}
+            {v === 'planner' ? 'Beat planner' : v === 'board' ? 'Board' : 'Known at chapter'}
           </button>
         ))}
       </nav>
-      {view === 'board' && <BoardView data={data} reload={reload} />}
+      {view === 'board' && <BoardView data={data} onOpenCard={setDrawerCardId} />}
+      {view === 'known' && <KnownView data={data} onOpenCard={setDrawerCardId} />}
+      {drawerCardId && data.cards.some((c) => c.card.id === drawerCardId) && (
+        <CardDrawer key={drawerCardId} cardId={drawerCardId} onClose={() => setDrawerCardId(null)} onChanged={reload} />
+      )}
       <div className="layout" hidden={view !== 'planner'}>
         <div className="grid-wrap">
           <PlannerGrid data={data} selectedBeatId={selectedBeatId} flaggedBeatIds={flagged} handlers={handlers} />

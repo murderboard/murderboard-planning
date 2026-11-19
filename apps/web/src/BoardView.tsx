@@ -4,12 +4,11 @@ import { withConfirm } from './actions';
 import { api } from './api';
 import { BoardCanvas, type BoardSelection } from './BoardCanvas';
 import { CONNECTION_TYPES } from './constants';
+import { OVERVIEW, Scrubber, scopeColumns } from './Scrubber';
 
-const OVERVIEW = 'overview';
-
-export function BoardView({ data, reload }: { data: PlannerData; reload: () => Promise<void> }) {
+export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard: (cardId: string) => void }) {
   const projectId = data.project.id;
-  const scopes = useMemo(() => data.columns.filter((c) => c.node.kind !== 'act'), [data.columns]);
+  const scopes = useMemo(() => scopeColumns(data.columns), [data.columns]);
   const [scope, setScope] = useState<string>(scopes[0]?.node.id ?? OVERVIEW);
   const [board, setBoard] = useState<BoardData | null>(null);
   const [selection, setSelection] = useState<BoardSelection | null>(null);
@@ -43,39 +42,27 @@ export function BoardView({ data, reload }: { data: PlannerData; reload: () => P
     await loadBoard();
   };
 
-  const stepScope = (delta: number) => {
-    const i = scopes.findIndex((s) => s.node.id === activeScope);
-    const next = scopes[Math.min(scopes.length - 1, Math.max(0, i + delta))];
-    if (next) setScope(next.node.id);
-  };
-
   const selectedCard = selection?.type === 'card' ? board?.cards.find((c) => c.card.id === selection.id) : undefined;
   const selectedConn = selection?.type === 'connection' ? board?.connections.find((c) => c.connection.id === selection.id) : undefined;
   const cardName = (id: string) => data.cards.find((c) => c.card.id === id)?.card.name ?? 'a card';
 
   return (
     <div className="board-view">
-      <div className="scrubber" role="group" aria-label="Chapter scrubber">
-        <button type="button" onClick={() => stepScope(-1)} disabled={activeScope === OVERVIEW || scopes[0]?.node.id === activeScope} aria-label="Previous chapter">
-          ‹
-        </button>
-        <select value={activeScope} onChange={(e) => { setScope(e.target.value); setSelection(null); }} aria-label="Board at">
-          <option value={OVERVIEW}>Overview (full board)</option>
-          {scopes.map((s) => (
-            <option key={s.node.id} value={s.node.id}>
-              {`${'  '.repeat(s.depth - 1)}${s.node.title}`}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={() => stepScope(1)} disabled={activeScope === OVERVIEW || scopes.at(-1)?.node.id === activeScope} aria-label="Next chapter">
-          ›
-        </button>
-        <span className="muted small">
-          {activeScope === OVERVIEW
+      <Scrubber
+        scopes={scopes}
+        value={activeScope}
+        onChange={(v) => {
+          setScope(v);
+          setSelection(null);
+        }}
+        label="Board at"
+        overviewLabel="Overview (full board)"
+        hint={
+          activeScope === OVERVIEW
             ? 'Every card, including ones that leave the board.'
-            : 'What the reader has seen by the end of this chapter. Drag to pin positions for this chapter and later ones.'}
-        </span>
-      </div>
+            : 'What the reader has seen by the end of this chapter. Drag to pin positions for this chapter and later ones.'
+        }
+      />
       {error && (
         <p role="alert" className="error">
           {error}
@@ -106,7 +93,7 @@ export function BoardView({ data, reload }: { data: PlannerData; reload: () => P
         </div>
         <div className="side">
           {selectedCard && (
-            <CardPanel card={selectedCard} scopeNodeId={scopeNodeId} columns={data.columns} onReset={() => void act(() => api.unpinCard(projectId, scopeNodeId, selectedCard.card.id))} />
+            <CardPanel card={selectedCard} scopeNodeId={scopeNodeId} columns={data.columns} onReset={() => void act(() => api.unpinCard(projectId, scopeNodeId, selectedCard.card.id))} onOpen={() => onOpenCard(selectedCard.card.id)} />
           )}
           {selectedConn && (
             <ConnectionPanel
@@ -138,7 +125,7 @@ function sourceText(card: BoardCard, scopeNodeId: string | null, columns: Planne
   return from ? `Following the position pinned at ${from}.` : 'Following the latest chapter position.';
 }
 
-function CardPanel({ card, scopeNodeId, columns, onReset }: { card: BoardCard; scopeNodeId: string | null; columns: PlannerData['columns']; onReset: () => void }) {
+function CardPanel({ card, scopeNodeId, columns, onReset, onOpen }: { card: BoardCard; scopeNodeId: string | null; columns: PlannerData['columns']; onReset: () => void; onOpen: () => void }) {
   return (
     <aside className="editor" aria-label="Card on board">
       <h3>{card.card.name}</h3>
@@ -146,11 +133,16 @@ function CardPanel({ card, scopeNodeId, columns, onReset }: { card: BoardCard; s
         {card.card.type} · {card.state === 'active' ? 'on the board' : card.state === 'resolved' ? 'kept, marked resolved' : 'leaves the board'}
       </p>
       <p className="small">{sourceText(card, scopeNodeId, columns)}</p>
-      {card.source === 'pinned' && (
-        <button type="button" onClick={onReset}>
-          Reset to inherited position
+      <div className="actions">
+        <button type="button" onClick={onOpen}>
+          Open card
         </button>
-      )}
+        {card.source === 'pinned' && (
+          <button type="button" onClick={onReset}>
+            Reset to inherited position
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

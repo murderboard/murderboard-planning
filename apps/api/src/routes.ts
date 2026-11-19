@@ -9,6 +9,8 @@ import {
   createConnection,
   deleteConnection,
   getBoard,
+  getCardDetail,
+  getKnown,
   setCardPosition,
   setConnectionReveal,
   updateConnection,
@@ -141,4 +143,12 @@ export function registerPlannerRoutes(app: Hono, db: Db) {
     deleteConnection(db, c.req.param('id'), { confirmPublished: confirmed(c) });
     return c.json({ ok: true });
   });
+
+  // Known at a chapter, and the card drawer
+  app.get('/api/projects/:id/known', (c) => {
+    const scope = c.req.query('scope');
+    const audience = c.req.query('audience') ?? 'reader';
+    return c.json(getKnown(db, c.req.param('id'), !scope || scope === 'overview' ? null : scope, audience as never));
+  });
+  app.get('/api/cards/:id/detail', (c) => c.json(getCardDetail(db, c.req.param('id'))));
 }

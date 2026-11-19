@@ -11,3 +11,5 @@ export * from './continuity';
 export * from './planner';
 export * from './connections';
 export * from './board';
+export * from './known';
+export * from './cardDetail';
