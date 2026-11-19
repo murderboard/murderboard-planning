@@ -13,6 +13,7 @@ import { TimelineView } from './TimelineView';
 import { CARD_TYPES } from './constants';
 import { StoryView } from './StoryView';
 import { PlannerGrid, type PlannerHandlers } from './Planner';
+import { PlannerFilterBar, applyPlannerFilters, loadFilters, saveFilters, type PlannerFilters } from './PlannerFilters';
 
 type Load =
   | { state: 'loading' }
@@ -90,6 +91,12 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
   const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const projectId = data.project.id;
+  const [filters, setFilters] = useState<PlannerFilters>(() => loadFilters(data.project.id));
+  const changeFilters = (next: PlannerFilters) => {
+    setFilters(next);
+    saveFilters(projectId, next);
+  };
+  const visible = useMemo(() => applyPlannerFilters(data, filters), [data, filters]);
 
   /** Run a change, then reload. Errors and warnings land in the notice bar. */
   const act = useCallback(
@@ -133,6 +140,7 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
     },
     onAddFact: (cardId, surfaceText) => void act(() => api.addFact(cardId, { surfaceText })),
     onOpenCard: setDrawerCardId,
+    onFocusCard: (cardId) => changeFilters({ ...filters, focusCardId: cardId }),
   };
 
   const selectAttention = (item: AttentionItem) => setSelectedBeatId(item.beatIds[0] ?? null);
@@ -143,7 +151,11 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
     <section>
       <h2>{data.project.title}</h2>
       <Toolbar
-        onAddCard={(type, name) => void act(() => api.addCard(projectId, { type, name }))}
+        onAddCard={(type, name) => {
+          // a new card of a hidden type would vanish from view, so show that type again
+          if (filters.hiddenTypes.includes(type) && !filters.focusCardId) changeFilters({ ...filters, hiddenTypes: filters.hiddenTypes.filter((t) => t !== type) });
+          void act(() => api.addCard(projectId, { type, name }));
+        }}
       />
       {notice && (
         <p role={notice.kind === 'error' ? 'alert' : 'status'} className={notice.kind === 'error' ? 'error' : 'notice'}>
@@ -168,7 +180,12 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
       )}
       <div className="layout" hidden={view !== 'planner'}>
         <div className="grid-wrap">
-          <PlannerGrid data={data} selectedBeatId={selectedBeatId} flaggedBeatIds={flagged} handlers={handlers} />
+          <PlannerFilterBar data={data} filters={filters} onChange={changeFilters} />
+          {data.cards.length > 0 && visible.cards.length === 0 ? (
+            <p className="muted">No cards match these filters.</p>
+          ) : (
+            <PlannerGrid data={visible} selectedBeatId={selectedBeatId} flaggedBeatIds={flagged} handlers={handlers} />
+          )}
         </div>
         <div className="side">
           <AttentionPanel items={data.attention} onSelect={selectAttention} />

@@ -56,7 +56,7 @@ describe('planner UI', () => {
     await userEvent.type(screen.getByLabelText('New card name'), 'Theo');
     await userEvent.click(screen.getByRole('button', { name: 'Add card' }));
     expect(await screen.findByRole('grid', { name: 'Beat planner' })).toBeTruthy();
-    expect(screen.getByText('Theo')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Theo' })).toBeTruthy();
     other.close();
   });
 

@@ -107,3 +107,9 @@ button.danger { color: #b91c1c; }
 .section-box { display: grid; gap: .3rem; margin: .4rem 0; }
 .section-box textarea { width: 100%; }
 .section-box .inline-form input { flex: 1; }
+.filters { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .5rem .6rem; border-bottom: 1px solid var(--line); background: #faf9f5; position: sticky; left: 0; }
+.filter-group { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.chip { border: 1px solid var(--line); border-radius: 12px; padding: .05rem .6rem; background: #fff; color: #6b7280; font-size: .8rem; }
+.chip.on { background: #e4dfd0; border-color: #94a3b8; color: #1f2430; }
+.chip:disabled { opacity: .45; cursor: default; }
+.chip .count { opacity: .6; margin-left: .15rem; }

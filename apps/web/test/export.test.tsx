@@ -80,7 +80,7 @@ describe('timeline tab', () => {
 describe('suspicion in the card drawer', () => {
   it('sets and clears a level at a chapter', async () => {
     render(<App />);
-    await userEvent.click(await screen.findByRole('button', { name: /open Theo|Theo/ }).catch(() => screen.findAllByText('Theo').then((x) => x[0]!)));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Theo' }));
     const section = await screen.findByRole('region', { name: 'Suspicion' });
     await userEvent.selectOptions(within(section).getByLabelText('Suspicion at'), 'Ch 2');
     await userEvent.selectOptions(within(section).getByLabelText('Suspicion level'), 'Prime suspect');
