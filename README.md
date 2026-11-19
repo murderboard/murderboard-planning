@@ -28,8 +28,11 @@ The **Import** tab reads existing notes (markdown or text files, a folder, or pa
 It needs an Anthropic API key, and the notes' contents are sent to Claude, so it is off until you set one:
 
 ```sh
-ANTHROPIC_API_KEY=sk-... npm run dev
+cp .env.example .env   # then set ANTHROPIC_API_KEY in .env
+npm run dev
 ```
+
+`.env` is gitignored. You can also pass it inline: `ANTHROPIC_API_KEY=sk-... npm run dev`.
 
 `MURDERBOARD_IMPORT_MODEL` overrides the model (default `claude-sonnet-5-5`). Limits: 40 notes per run, 60,000 characters each. Cards only for now: it does not place beats, chapters or connections.
 
