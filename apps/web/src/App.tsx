@@ -10,6 +10,7 @@ import { ExportView } from './ExportView';
 import { KnownView } from './KnownView';
 import { TimelineView } from './TimelineView';
 import { CARD_TYPES } from './constants';
+import { StoryView } from './StoryView';
 import { PlannerGrid, type PlannerHandlers } from './Planner';
 
 type Load =
@@ -83,7 +84,7 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
 }
 
 function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<void> }) {
-  const [view, setView] = useState<'planner' | 'board' | 'known' | 'timeline' | 'export'>('planner');
+  const [view, setView] = useState<'planner' | 'story' | 'board' | 'known' | 'timeline' | 'export'>('planner');
   const [drawerCardId, setDrawerCardId] = useState<string | null>(null);
   const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
@@ -140,7 +141,6 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
       <h2>{data.project.title}</h2>
       <Toolbar
         onAddCard={(type, name) => void act(() => api.addCard(projectId, { type, name }))}
-        onAddAct={() => void act(() => api.addNode(projectId, { parentId: null, kind: 'act', title: `Act ${data.structure.length + 1}` }))}
       />
       {notice && (
         <p role={notice.kind === 'error' ? 'alert' : 'status'} className={notice.kind === 'error' ? 'error' : 'notice'}>
@@ -148,12 +148,13 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
         </p>
       )}
       <nav className="tabs" role="tablist" aria-label="View">
-        {(['planner', 'board', 'known', 'timeline', 'export'] as const).map((v) => (
+        {(['planner', 'story', 'board', 'known', 'timeline', 'export'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
-            {{ planner: 'Beat planner', board: 'Board', known: 'Known at chapter', timeline: 'Timeline', export: 'Export' }[v]}
+            {{ planner: 'Beat planner', story: 'Story', board: 'Board', known: 'Known at chapter', timeline: 'Timeline', export: 'Export' }[v]}
           </button>
         ))}
       </nav>
+      {view === 'story' && <StoryView data={data} run={(fn) => void act(fn)} />}
       {view === 'board' && <BoardView data={data} onOpenCard={setDrawerCardId} />}
       {view === 'known' && <KnownView data={data} onOpenCard={setDrawerCardId} />}
       {view === 'timeline' && <TimelineView data={data} />}
@@ -187,7 +188,7 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
   );
 }
 
-function Toolbar({ onAddCard, onAddAct }: { onAddCard: (type: CardType, name: string) => void; onAddAct: () => void }) {
+function Toolbar({ onAddCard }: { onAddCard: (type: CardType, name: string) => void }) {
   const [type, setType] = useState<CardType>('suspect');
   const [name, setName] = useState('');
   return (
@@ -210,9 +211,6 @@ function Toolbar({ onAddCard, onAddAct }: { onAddCard: (type: CardType, name: st
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New card name" aria-label="New card name" />
       <button type="submit" disabled={!name.trim()}>
         Add card
-      </button>
-      <button type="button" className="link" onClick={onAddAct}>
-        + act
       </button>
     </form>
   );

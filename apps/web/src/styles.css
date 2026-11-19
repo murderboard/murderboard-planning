@@ -84,3 +84,10 @@ button.danger { color: #b91c1c; }
 .published-boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 .published-boards img { width: 100%; border: 1px solid #ddd5c8; border-radius: 6px; }
 .published-boards figure { margin: 0; }
+
+.story-tree { list-style: none; padding-left: 20px; margin: 6px 0; }
+.story-view > .story-tree { padding-left: 0; }
+.story-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee5d6; }
+.story-act > .story-row strong { font-size: 1.05rem; }
+.story-wide { margin-top: 20px; }
+.story-form { margin: 8px 0 12px; max-width: 560px; }

@@ -8,7 +8,7 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 Milestones 0 to 6 are in place on `feature/mvp`:
 
-- structure (acts, chapters, scenes) and the beat planner, with a needs-attention list
+- a Story tab to add, rename, reorder and delete acts, chapters and scenes and edit the details briefings use, plus the beat planner, with a needs-attention list
 - the board, with hand-pinned layouts per chapter
 - "known at chapter" for the reader and the protagonist, and a card drawer
 - publishing: **Publish chapter** (Export tab) freezes the reader's view of the board as a snapshot and saves it as `boards/NN-title.png`, `.svg` and `.json` in the output folder

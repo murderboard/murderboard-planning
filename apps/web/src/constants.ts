@@ -1,4 +1,4 @@
-import type { SuspicionLevel, BeatAudience, CanonStatus, ConnectionType, BeatKind, BeatStatus, CardType, FactTag, RetireDisplay } from '@murderboard/core';
+import type { NodeStatus, SuspicionLevel, BeatAudience, CanonStatus, ConnectionType, BeatKind, BeatStatus, CardType, FactTag, RetireDisplay } from '@murderboard/core';
 
 // The web bundle must not import core's runtime (it pulls in SQLite), so the allowed values are
 // repeated here. `satisfies` makes the compiler complain if a type gains a value this list lacks.
@@ -27,3 +27,5 @@ export const PHASE_LABEL = { planted: 'planted', known: 'known', reframed: 'refr
 
 export const SUSPICION_LEVELS = ['unsuspected', 'suspected', 'prime_suspect', 'cleared'] as const satisfies readonly SuspicionLevel[];
 export const SUSPICION_LABEL: Record<SuspicionLevel, string> = { unsuspected: 'Unsuspected', suspected: 'Suspected', prime_suspect: 'Prime suspect', cleared: 'Cleared' };
+
+export const NODE_STATUSES = ['planned', 'drafting', 'drafted', 'published'] as const satisfies readonly NodeStatus[];
