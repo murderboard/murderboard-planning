@@ -5,7 +5,9 @@ import {
   ValidationError,
   addNode,
   buildBriefing,
+  buildInteractiveBoard,
   getSnapshot,
+  writeInteractiveBoard,
   listSnapshots,
   publishChapter,
   renderBoardPng,
@@ -213,9 +215,15 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
   // Publishing: freeze what the reader saw, and draw it
   app.post('/api/nodes/:id/publish', (c) => {
     const { snapshot, warnings, files } = publishChapter(db, c.req.param('id'), options.outputDir ? { imageDir: options.outputDir } : {});
+    // Keep the shareable interactive page in step with what is published.
+    if (options.outputDir) files.push(writeInteractiveBoard(db, snapshot.projectId, snapshot.readerView.projectTitle, options.outputDir));
     return c.json({ snapshot: snapshotSummary(snapshot), warnings, files }, 201);
   });
   app.get('/api/projects/:id/snapshots', (c) => c.json({ snapshots: listSnapshots(db, c.req.param('id')).map(snapshotSummary) }));
+  app.get('/api/projects/:id/interactive.html', (c) => {
+    const id = c.req.param('id');
+    return c.html(buildInteractiveBoard(db, id, getPlanner(db, id).project.title));
+  });
   app.get('/api/snapshots/:id/board.svg', (c) => c.body(renderBoardSvg(getSnapshot(db, c.req.param('id')).readerView), 200, { 'content-type': 'image/svg+xml' }));
   app.get('/api/snapshots/:id/board.png', (c) => c.body(Buffer.from(renderBoardPng(renderBoardSvg(getSnapshot(db, c.req.param('id')).readerView))), 200, { 'content-type': 'image/png' }));
 }

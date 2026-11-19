@@ -101,5 +101,6 @@ describe('publishing from the export tab', () => {
     const img = await screen.findByRole('img', { name: 'Published board for Ch 1' });
     expect(img.getAttribute('src')).toMatch(/^\/api\/snapshots\/.+\/board\.svg$/);
     expect(existsSync(join(out, 'boards/01-ch-1.png'))).toBe(true);
+    expect(screen.getByRole('link', { name: 'Open the interactive board' }).getAttribute('href')).toMatch(/interactive\.html$/);
   });
 });

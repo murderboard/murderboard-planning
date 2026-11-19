@@ -111,6 +111,12 @@ describe('publishing', () => {
     const svg = await app.request(`/api/snapshots/${list[0]!.id}/board.svg`);
     expect(await svg.text()).toContain('Theo');
     expect((await app.request('/api/snapshots/nope/board.png')).status).toBe(404);
+
+    expect(res.body.files).toContain('board/index.html');
+    expect(readFileSync(join(out, 'board/index.html'), 'utf8')).toContain('Theo');
+    const page = await app.request(`/api/projects/${pid}/interactive.html`);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(await page.text()).toContain('id="board-data"');
   });
 
   it('rejects publishing an act', async () => {

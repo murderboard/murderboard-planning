@@ -111,6 +111,14 @@ export function ExportView({ data }: { data: PlannerData }) {
       <section aria-label="Published boards">
         <h3>Published boards</h3>
         {latest.length === 0 && <p className="muted">Nothing published yet. Publishing a chapter freezes its board as the reader saw it and saves an image.</p>}
+        {latest.length > 0 && (
+          <p>
+            <a href={`/api/projects/${projectId}/interactive.html`} target="_blank" rel="noreferrer">
+              Open the interactive board
+            </a>
+            <span className="muted small"> · also saved as board/index.html in the output folder, a single file you can host anywhere.</span>
+          </p>
+        )}
         <div className="published-boards">
           {latest.map((s) => (
             <figure key={s.id}>

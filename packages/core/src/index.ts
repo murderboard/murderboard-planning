@@ -20,3 +20,4 @@ export * from './exportFiles';
 export * from './readerView';
 export * from './render';
 export * from './publish';
+export * from './interactive';

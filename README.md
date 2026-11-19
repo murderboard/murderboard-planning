@@ -6,18 +6,23 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Status
 
-Milestones 0 to 5 are in place on `feature/mvp`:
+Milestones 0 to 6 are in place on `feature/mvp`:
 
 - structure (acts, chapters, scenes) and the beat planner, with a needs-attention list
 - the board, with hand-pinned layouts per chapter
 - "known at chapter" for the reader and the protagonist, and a card drawer
 - publishing: **Publish chapter** (Export tab) freezes the reader's view of the board as a snapshot and saves it as `boards/NN-title.png`, `.svg` and `.json` in the output folder
+- an interactive board: `board/index.html`, one self-contained file with every published chapter embedded and a chapter slider (new cards and facts highlighted, click a card for details); host it anywhere or open it from disk
 - suspicion levels (set by hand per chapter), a timeline of what really happened, and the export:
   `project.json`, a bible page per card, a briefing per chapter, the timeline and an answer key
 
 ### Publishing
 
 A snapshot is built only from what the reader has been shown (names, surface text, revealed connections, suspicion level, pinned positions), never true readings or private notes. It is stored as data, so rearranging the board later does not change a board you already published. Publishing again keeps the old snapshot and takes a new one. Publishing marks that chapter's beats published, so later edits to them ask for confirmation. Images are drawn with `@resvg/resvg-js` and use system fonts (Georgia on a Mac).
+
+### Interactive board
+
+Publishing a chapter also rewrites `board/index.html` in the output folder, and the Export tab links to a live copy. It is built only from snapshots, so it cannot show anything the reader has not seen. It makes no network requests. A version that reads new chapters from a URL, so you don't re-host after each publish, is not built yet.
 
 ### Export
 
