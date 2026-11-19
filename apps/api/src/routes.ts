@@ -5,6 +5,11 @@ import {
   ValidationError,
   addNode,
   buildBriefing,
+  getSnapshot,
+  listSnapshots,
+  publishChapter,
+  renderBoardPng,
+  renderBoardSvg,
   buildExport,
   clearSuspicion,
   createTimelineEvent,
@@ -205,4 +210,24 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     const result = writeExport(buildExport(db, c.req.param('id')), options.outputDir);
     return c.json({ outputDir: options.outputDir, ...result });
   });
+  // Publishing: freeze what the reader saw, and draw it
+  app.post('/api/nodes/:id/publish', (c) => {
+    const { snapshot, warnings, files } = publishChapter(db, c.req.param('id'), options.outputDir ? { imageDir: options.outputDir } : {});
+    return c.json({ snapshot: snapshotSummary(snapshot), warnings, files }, 201);
+  });
+  app.get('/api/projects/:id/snapshots', (c) => c.json({ snapshots: listSnapshots(db, c.req.param('id')).map(snapshotSummary) }));
+  app.get('/api/snapshots/:id/board.svg', (c) => c.body(renderBoardSvg(getSnapshot(db, c.req.param('id')).readerView), 200, { 'content-type': 'image/svg+xml' }));
+  app.get('/api/snapshots/:id/board.png', (c) => c.body(Buffer.from(renderBoardPng(renderBoardSvg(getSnapshot(db, c.req.param('id')).readerView))), 200, { 'content-type': 'image/png' }));
+}
+
+function snapshotSummary(s: ReturnType<typeof getSnapshot>) {
+  return {
+    id: s.id,
+    nodeId: s.nodeId,
+    takenAt: s.takenAt,
+    chapterNumber: s.readerView.chapter.number,
+    chapterTitle: s.readerView.chapter.title,
+    cardCount: s.readerView.cards.length,
+    imagePath: s.imagePath,
+  };
 }

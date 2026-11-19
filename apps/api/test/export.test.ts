@@ -94,3 +94,28 @@ describe('export', () => {
     expect((await call('POST', `/api/projects/${pid}/export`, undefined, bare)).status).toBe(400);
   });
 });
+
+describe('publishing', () => {
+  it('publishes a chapter, lists snapshots and serves the images', async () => {
+    const { pid, ch } = await setup();
+    const res = await call<{ snapshot: { id: string; cardCount: number; imagePath: string }; warnings: string[]; files: string[] }>('POST', `/api/nodes/${ch[0]}/publish`);
+    expect(res.status).toBe(201);
+    expect(res.body.snapshot).toMatchObject({ cardCount: 1, imagePath: 'boards/01-ch-1.png' });
+    expect(existsSync(join(out, 'boards/01-ch-1.png'))).toBe(true);
+
+    const list = (await call<{ snapshots: { id: string }[] }>('GET', `/api/projects/${pid}/snapshots`)).body.snapshots;
+    expect(list).toHaveLength(1);
+    const png = await app.request(`/api/snapshots/${list[0]!.id}/board.png`);
+    expect(png.headers.get('content-type')).toBe('image/png');
+    expect([...new Uint8Array(await png.arrayBuffer()).slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    const svg = await app.request(`/api/snapshots/${list[0]!.id}/board.svg`);
+    expect(await svg.text()).toContain('Theo');
+    expect((await app.request('/api/snapshots/nope/board.png')).status).toBe(404);
+  });
+
+  it('rejects publishing an act', async () => {
+    const { pid } = await setup();
+    const tree = (await call<ProjectTree>('GET', `/api/projects/${pid}`)).body;
+    expect((await call('POST', `/api/nodes/${tree.structure[0]!.node.id}/publish`)).status).toBe(400);
+  });
+});

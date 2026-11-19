@@ -81,3 +81,6 @@ button.danger { color: #b91c1c; }
 .briefing { white-space: pre-wrap; background: #faf8f4; border: 1px solid #ddd5c8; border-radius: 6px; padding: 12px; max-height: 60vh; overflow: auto; font-size: 0.85rem; }
 .timeline-list { list-style: none; padding: 0; display: grid; gap: 12px; }
 .check { display: inline-flex; gap: 4px; margin-right: 10px; align-items: center; }
+.published-boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.published-boards img { width: 100%; border: 1px solid #ddd5c8; border-radius: 6px; }
+.published-boards figure { margin: 0; }

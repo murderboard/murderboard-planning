@@ -88,4 +88,17 @@ export const api = {
   briefing: (projectId: string, nodeId: string) => request<{ markdown: string }>(`/api/projects/${projectId}/briefing/${nodeId}`).then((r) => r.markdown),
   exportPreview: (projectId: string) => request<{ outputDir: string | null; files: { path: string; bytes: number }[] }>(`/api/projects/${projectId}/export`),
   writeExport: (projectId: string) => send<{ outputDir: string; written: string[]; unchanged: string[]; removed: string[] }>('POST', `/api/projects/${projectId}/export`),
+
+  publishChapter: (nodeId: string) => send<{ snapshot: SnapshotSummary; warnings: string[]; files: string[] }>('POST', `/api/nodes/${nodeId}/publish`),
+  snapshots: (projectId: string) => request<{ snapshots: SnapshotSummary[] }>(`/api/projects/${projectId}/snapshots`).then((r) => r.snapshots),
 };
+
+export interface SnapshotSummary {
+  id: string;
+  nodeId: string;
+  takenAt: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  cardCount: number;
+  imagePath: string | null;
+}

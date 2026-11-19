@@ -91,3 +91,15 @@ describe('suspicion in the card drawer', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: 'Suspicion' }).textContent).toContain('No changes set.'));
   });
 });
+
+describe('publishing from the export tab', () => {
+  it('publishes the chosen chapter and shows its board', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await openTab('Export');
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish chapter' }));
+    expect(await screen.findByText(/Published Ch 1/)).toBeTruthy();
+    const img = await screen.findByRole('img', { name: 'Published board for Ch 1' });
+    expect(img.getAttribute('src')).toMatch(/^\/api\/snapshots\/.+\/board\.svg$/);
+    expect(existsSync(join(out, 'boards/01-ch-1.png'))).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PlannerData } from '@murderboard/core';
-import { api } from './api';
+import { api, type SnapshotSummary } from './api';
 
 /** Preview a chapter briefing, and write the generated bible into the output folder. */
 export function ExportView({ data }: { data: PlannerData }) {
@@ -10,6 +10,7 @@ export function ExportView({ data }: { data: PlannerData }) {
   const active = chapters.some((c) => c.id === chapterId) ? chapterId : (chapters[0]?.id ?? '');
   const [markdown, setMarkdown] = useState<string | null>(null);
   const [files, setFiles] = useState<{ outputDir: string | null; files: { path: string; bytes: number }[] } | null>(null);
+  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [message, setMessage] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
@@ -34,6 +35,26 @@ export function ExportView({ data }: { data: PlannerData }) {
       cancelled = true;
     };
   }, [projectId, data]);
+
+  const loadSnapshots = () => api.snapshots(projectId).then(setSnapshots).catch(() => undefined);
+  useEffect(() => {
+    void loadSnapshots();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, data]);
+
+  const publish = async () => {
+    const chapter = chapters.find((c) => c.id === active);
+    if (!chapter || !window.confirm(`Publish ${chapter.title}? This freezes the board as the reader sees it and marks this chapter's beats published.`)) return;
+    try {
+      const r = await api.publishChapter(chapter.id);
+      setMessage({ kind: 'info', text: `Published ${chapter.title}. ${r.warnings.join(' ')}`.trim() });
+      await loadSnapshots();
+    } catch (err) {
+      setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const latest = [...new Map(snapshots.map((s) => [s.nodeId, s])).values()].sort((a, b) => a.chapterNumber - b.chapterNumber);
 
   const copy = async () => {
     try {
@@ -77,12 +98,31 @@ export function ExportView({ data }: { data: PlannerData }) {
               <button type="button" onClick={() => void copy()}>
                 Copy briefing
               </button>
+              <button type="button" onClick={() => void publish()}>
+                Publish chapter
+              </button>
             </div>
             <pre className="briefing" aria-label="Briefing text">
               {markdown ?? 'Loading…'}
             </pre>
           </>
         )}
+      </section>
+      <section aria-label="Published boards">
+        <h3>Published boards</h3>
+        {latest.length === 0 && <p className="muted">Nothing published yet. Publishing a chapter freezes its board as the reader saw it and saves an image.</p>}
+        <div className="published-boards">
+          {latest.map((s) => (
+            <figure key={s.id}>
+              <a href={`/api/snapshots/${s.id}/board.png`} target="_blank" rel="noreferrer">
+                <img src={`/api/snapshots/${s.id}/board.svg`} alt={`Published board for ${s.chapterTitle}`} />
+              </a>
+              <figcaption>
+                Chapter {s.chapterNumber}: {s.chapterTitle} · {s.cardCount} cards{s.imagePath ? ` · ${s.imagePath}` : ''}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
       </section>
       <section aria-label="Bible files">
         <h3>Bible files</h3>
