@@ -158,24 +158,6 @@ Not in the first build, but the MVP is shaped so it drops in without rework.
 
 What the MVP must get right now: stable ids, a strict split between reader-facing and private fields, layouts stored per chapter, and snapshots stored as data (not only as images).
 
-## Volume 1 importer
-
-A one-way, read-only importer seeds a project from your vault. It gives the tool real data from day one and checks the model against something that already exists. The vault is never modified.
-
-| Source | Becomes |
-| --- | --- |
-| `characters/*.md` Meta block | Cards (victim, suspect, witness, supporting) with role and status |
-| `discoverables/*.md` Meta block | Evidence cards; "surface meaning" and "true meaning" become a fact's two readings; red herring and critical become tags |
-| `locations/*.md` | Location cards |
-| `episodes/NNNN Episode N/` | Chapter nodes with status and word target; "episode introduced" becomes an `introduce` beat |
-| Episode Content "Evidence Planted" tables | `plant` beats |
-| Episode Timeline "reveals to reader" lists | Reveal beats with audience set to reader |
-| "Connects To" and "Who It Implicates" wikilinks | Untyped connections, flagged for you to type |
-| Per-episode Murder Board snapshots | Per-chapter layout and membership, where recoverable |
-| Volume Dashboard master timeline | Timeline events |
-
-The importer reports what it could not map instead of guessing, for example the free-text role "culprit (murder, by proxy)" or a blank year of birth. A first pass will be rough; the useful result is a list of gaps in the vault data.
-
 ## Stack, milestones and open questions
 
 ### Stack
@@ -186,14 +168,13 @@ Standalone repo, already scaffolded at ~/src/murderboard-planning with an origin
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| 0 | Repo, schema, migrations, seed script | Empty project opens with default three acts |
-| 1 | Importer for Volume 1 | Vault data loads and the gap report reads sensibly |
-| 2 | Structure view and beat planner | You can move a beat between chapters and see the needs-attention list |
-| 3 | Board with per-chapter layouts | Pin cards at Ch1 and Ch4 differently; positions carry forward |
-| 4 | Known-at-chapter view and card drawer | Reveals and reframes show correctly at any chapter, for both reader and protagonist |
-| 5 | Bible and chapter briefing export | Briefing for Ch5 reads correctly against the finished prose |
-| 6 | Post-MVP: publish, snapshots, static PNG | Publishing a chapter saves an image of what the reader saw |
-| 7 | Post-MVP: interactive board | Hosted page with chapter slider |
+| 0 | Repo, schema, migrations, seed script (done) | Empty project opens with default three acts |
+| 1 | Structure view and beat planner | You can move a beat between chapters and see the needs-attention list |
+| 2 | Board with per-chapter layouts | Pin cards at Ch1 and Ch4 differently; positions carry forward |
+| 3 | Known-at-chapter view and card drawer | Reveals and reframes show correctly at any chapter, for both reader and protagonist |
+| 4 | Bible and chapter briefing export | Briefing for Ch5 reads correctly against the finished prose |
+| 5 | Post-MVP: publish, snapshots, static PNG | Publishing a chapter saves an image of what the reader saw |
+| 6 | Post-MVP: interactive board | Hosted page with chapter slider |
 
 ### Open questions
 
@@ -203,7 +184,8 @@ Settled:
 - Suspicion levels are set by hand per chapter, not computed from beats.
 - Both reader and protagonist knowledge views are in the MVP.
 - Vault export is transition-only and will be removed once this tool takes over.
-- Repo: ~/src/murderboard-planning, already scaffolded.
+- Repo: ~/src/murderboard-planning, one feature branch (feature/mvp) for all milestones.
+- No Volume 1 importer: the project is built from scratch. The Volume 1 scan above stays as reference for what the data needs to hold.
 
 Still open:
 
