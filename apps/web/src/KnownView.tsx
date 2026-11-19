@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Audience, KnownData, PlannerData } from '@murderboard/core';
 import { api } from './api';
-import { KIND_LABEL, PHASE_LABEL } from './constants';
+import { kindChipLabel, PHASE_LABEL } from './constants';
 import { OVERVIEW, Scrubber, scopeColumns } from './Scrubber';
 
 const AUDIENCES: { value: Audience; label: string }[] = [
@@ -68,7 +68,7 @@ export function KnownView({ data, onOpenCard }: { data: PlannerData; onOpenCard:
                 <ul>
                   {known.changes.map((c) => (
                     <li key={c.beatId}>
-                      <strong>{KIND_LABEL[c.kind]}</strong> {c.cardName}
+                      <strong>{kindChipLabel(c.kind, c.factId !== null)}</strong> {c.cardName}
                       {c.text && <>: {c.text}</>}
                       {c.broad && <span className="muted small"> (placed at {c.nodeTitle})</span>}
                     </li>

@@ -53,6 +53,7 @@ export interface CardPatch {
   image?: string | null;
   aliases?: string[];
   sections?: CardSection[];
+  culprit?: boolean;
   canonStatus?: CanonStatus;
 }
 
@@ -89,6 +90,10 @@ export function updateCard(db: Db, id: string, patch: CardPatch): Card {
     set.aliases = patch.aliases.map((a) => a.trim()).filter(Boolean);
   }
   if (patch.sections !== undefined) set.sections = cleanSections(patch.sections);
+  if (patch.culprit !== undefined) {
+    if (typeof patch.culprit !== 'boolean') throw new ValidationError('"culprit" must be true or false.');
+    set.culprit = patch.culprit;
+  }
   for (const key of ['privateNotes', 'image'] as const) {
     const v = patch[key];
     if (v === undefined) continue;

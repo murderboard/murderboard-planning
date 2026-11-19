@@ -55,7 +55,7 @@ describe('known at chapter', () => {
 
     await scrub('Ch 2');
     expect(await within(await knownList()).findByText('Written by Victor Sr.')).toBeTruthy();
-    expect(within(changes()).getByText(/Surface/)).toBeTruthy();
+    expect(within(changes()).getByText(/Introduce/)).toBeTruthy();
 
     await scrub('Ch 3');
     expect(await within(await knownList()).findByText('A younger hand wrote it')).toBeTruthy();
@@ -146,6 +146,16 @@ describe('card drawer', () => {
     expect(JSON.parse(saved.aliases)).toEqual(['the letter', 'scrap']);
     // The planner behind the drawer picked up the new name.
     expect(await screen.findByRole('button', { name: 'Open Torn note' })).toBeTruthy();
+  });
+
+  it('marks a person card as the culprit, and offers that only for people', async () => {
+    const drawer = await openDrawerFromPlanner();
+    const form = await within(drawer).findByRole('form', { name: 'Card details' });
+    expect(within(form).queryByLabelText(/^Culprit/)).toBeNull(); // evidence cannot be the culprit
+    await userEvent.selectOptions(within(form).getByLabelText('Type'), 'suspect');
+    await userEvent.click(within(form).getByLabelText(/^Culprit/));
+    await userEvent.click(within(form).getByRole('button', { name: 'Save card' }));
+    await waitFor(() => expect(opened.sqlite.prepare('SELECT culprit FROM cards WHERE id = ?').get(noteId)).toEqual({ culprit: 1 }));
   });
 
   it('edits a fact\'s surface and true readings', async () => {

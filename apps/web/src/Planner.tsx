@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Beat, BeatKind, PlannerCard, PlannerColumn, PlannerData } from '@murderboard/core';
-import { BEAT_KINDS, KIND_LABEL } from './constants';
+import { kindChipLabel, kindsFor } from './constants';
 
 export interface PlannerHandlers {
   onAddBeat: (targetType: 'card' | 'fact', targetId: string, nodeId: string, kind: BeatKind) => void;
@@ -134,7 +134,7 @@ function RowCells({
   handlers: PlannerHandlers;
 }) {
   const isCard = row.targetType === 'card';
-  const kinds = BEAT_KINDS.filter((k) => isCard || k !== 'retire');
+  const kinds = kindsFor(isCard);
   const canDropHere = (nodeId: string) => !!dragging && rowKey(dragging.targetType, dragging.targetId) === row.key && dragging.nodeId !== nodeId;
 
   return (
@@ -175,7 +175,7 @@ function RowCells({
                 type="button"
                 draggable
                 className={`beat kind-${b.kind} status-${b.status}${b.id === selectedBeatId ? ' selected' : ''}${flaggedBeatIds.has(b.id) ? ' flagged' : ''}`}
-                aria-label={`${KIND_LABEL[b.kind]} ${row.label} in ${col.node.title} (${b.status})`}
+                aria-label={`${kindChipLabel(b.kind, !isCard)} ${row.label} in ${col.node.title} (${b.status})`}
                 aria-pressed={b.id === selectedBeatId}
                 onClick={() => handlers.onSelectBeat(b.id)}
                 onDragStart={(e) => {
@@ -185,7 +185,7 @@ function RowCells({
                 }}
                 onDragEnd={() => setDragging(null)}
               >
-                {KIND_LABEL[b.kind]}
+                {kindChipLabel(b.kind, !isCard)}
                 {b.status !== 'planned' && <span className="badge">{b.status}</span>}
               </button>
             ))}
@@ -198,7 +198,7 @@ function RowCells({
               <option value="">+</option>
               {kinds.map((k) => (
                 <option key={k} value={k}>
-                  {KIND_LABEL[k]}
+                  {kindChipLabel(k, !isCard)}
                 </option>
               ))}
             </select>

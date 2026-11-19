@@ -41,6 +41,7 @@ import {
   deleteCard,
   deleteFact,
   deleteNode,
+  nodeDeletionImpact,
   getPlanner,
   moveBeat,
   reorderNode,
@@ -108,6 +109,7 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     if (b.direction !== 'earlier' && b.direction !== 'later') throw new ValidationError('"direction" must be "earlier" or "later".');
     return c.json({ node: reorderNode(db, c.req.param('id'), b.direction) });
   });
+  app.get('/api/nodes/:id/deletion-impact', (c) => c.json({ impact: nodeDeletionImpact(db, c.req.param('id')) }));
   app.delete('/api/nodes/:id', (c) => c.json(deleteNode(db, c.req.param('id'), { confirmPublished: confirmed(c) })));
 
   // Cards and facts

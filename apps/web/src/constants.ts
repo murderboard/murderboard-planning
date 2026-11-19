@@ -30,6 +30,16 @@ export const SUSPICION_LABEL: Record<SuspicionLevel, string> = { unsuspected: 'U
 
 export const NODE_STATUSES = ['planned', 'drafting', 'drafted', 'published'] as const satisfies readonly NodeStatus[];
 
+/**
+ * The kinds a beat on a card or a fact can take. For a fact, "introduce" and "surface" mean the same thing to the reader, so only
+ * "surface" is offered (labelled Introduce), unless the beat already is an "introduce" one.
+ */
+export const kindsFor = (isCard: boolean, current?: BeatKind): readonly BeatKind[] =>
+  isCard ? BEAT_KINDS : BEAT_KINDS.filter((k) => k !== 'retire' && (k !== 'introduce' || current === 'introduce'));
+
+/** Short name for a chip or list entry. For a fact, "surface" is the moment the reader learns it. */
+export const kindChipLabel = (kind: BeatKind, forFact: boolean): string => (forFact && kind === 'surface' ? 'Introduce' : KIND_LABEL[kind]);
+
 /** What a kind is called in a dropdown. For a fact, "surface" is the moment the reader learns it, which is what "introduce" means for a card. */
 export const kindOptionLabel = (kind: BeatKind, forFact: boolean): string =>
   forFact && kind === 'surface' ? 'Introduce (reader learns it)' : forFact && kind === 'plant' ? 'Plant (in the prose, unnoticed)' : KIND_LABEL[kind];

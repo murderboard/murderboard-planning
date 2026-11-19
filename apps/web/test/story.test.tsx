@@ -55,6 +55,7 @@ describe('story editor', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await openStory();
     await userEvent.click(screen.getByRole('button', { name: 'Delete Act 2' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
     const message = confirm.mock.calls[0]![0] as string;
     expect(message).toMatch(/Its 2 chapters go with it/);
     expect(message).toMatch(/2 beats/);
@@ -63,9 +64,10 @@ describe('story editor', () => {
   });
 
   it('keeps the act when the warning is declined', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await openStory();
     await userEvent.click(screen.getByRole('button', { name: 'Delete Act 2' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(actTitles()).toEqual(['Act 1', 'Act 2', 'Act 3']);
   });
 

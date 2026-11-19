@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Beat, BeatPatch, PlannerData } from '@murderboard/core';
-import { BEAT_AUDIENCES, BEAT_KINDS, BEAT_STATUSES, KIND_LABEL, RETIRE_DISPLAYS, RETIRE_LABEL, kindOptionLabel } from './constants';
+import { BEAT_AUDIENCES, BEAT_STATUSES, KIND_LABEL, RETIRE_DISPLAYS, RETIRE_LABEL, kindOptionLabel, kindsFor } from './constants';
 
 export function BeatEditor({
   beat,
@@ -65,7 +65,7 @@ export function BeatEditor({
         <label>
           Kind
           <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-            {BEAT_KINDS.filter((k) => isCard || k !== 'retire').map((k) => (
+            {kindsFor(isCard, kind).map((k) => (
               <option key={k} value={k}>
                 {kindOptionLabel(k, !isCard)}
               </option>

@@ -222,7 +222,7 @@ function timelineLines(list: TimelineBeat[]): string[] {
 
 export function cardMarkdown(d: CardDetail): string {
   const c = d.card;
-  const out = [`# ${c.name}`, '', GENERATED, '', `${c.type} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
+  const out = [`# ${c.name}`, '', GENERATED, '', `${c.type}${c.culprit ? ' · **culprit**' : ''} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
   if (c.privateNotes) out.push('## Private notes', '', c.privateNotes.trim(), '');
   for (const s of c.sections) out.push(`## ${s.title}`, '', s.body.trim(), '');
   out.push('## Facts', '');
@@ -263,6 +263,14 @@ function timelineMarkdown(ctx: Ctx): string {
 function answerKeyMarkdown(ctx: Ctx): string {
   const out = ['# Answer key', '', GENERATED, '', '**Spoilers.** Everything the reader is not meant to know yet. Keep this file out of anything you share.', ''];
   let any = false;
+  const culprits = ctx.planner.cards.filter((c) => c.card.culprit);
+  out.push('## The culprit', '');
+  if (culprits.length === 0) out.push('_Not set yet. Mark a card as the culprit in its drawer._', '');
+  else {
+    any = true;
+    for (const { card } of culprits) out.push(`- **${card.name}** (${card.type})`);
+    out.push('');
+  }
   for (const { card, facts } of ctx.planner.cards) {
     const secret = facts.filter((f) => f.trueText || f.tag !== 'true');
     if (secret.length === 0 && !card.privateNotes) continue;

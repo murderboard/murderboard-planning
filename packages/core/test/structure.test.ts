@@ -7,7 +7,13 @@ import {
   addNode,
   changelog,
   createBeat,
+  createConnection,
   deleteNode,
+  nodeDeletionImpact,
+  publishChapter,
+  setCardPosition,
+  setConnectionReveal,
+  setSuspicion,
   getPlanner,
   reorderNode,
   updateBeat,
@@ -135,5 +141,29 @@ describe('deleteNode', () => {
     const b = createBeat(db(), { targetType: 'card', targetId: card.id, nodeId: f.chapters[3]!.id, kind: 'introduce' });
     deleteNode(db(), f.chapters[0]!.id);
     expect(updateBeat(db(), b.id, { note: 'still here' }).note).toBe('still here');
+  });
+});
+
+describe('nodeDeletionImpact', () => {
+  it('counts what an act delete takes with it, including data that is not a beat', () => {
+    const act = f.acts[1]!;
+    const [ch4, ch5] = [f.chapters[3]!, f.chapters[4]!];
+    const theo = f.card('Theo', 'suspect');
+    const note = f.card('Note');
+    createBeat(db(), { targetType: 'card', targetId: theo.id, nodeId: ch4.id, kind: 'introduce' });
+    createBeat(db(), { targetType: 'card', targetId: note.id, nodeId: act.id, kind: 'introduce' });
+    setCardPosition(db(), { projectId: f.projectId, scopeNodeId: ch4.id, cardId: theo.id, x: 1, y: 2 });
+    setCardPosition(db(), { projectId: f.projectId, scopeNodeId: null, cardId: theo.id, x: 3, y: 4 });
+    setSuspicion(db(), { cardId: theo.id, nodeId: ch5.id, level: 'suspected' });
+    const link = createConnection(db(), { projectId: f.projectId, fromCardId: theo.id, toCardId: note.id });
+    setConnectionReveal(db(), link.id, ch5.id);
+    publishChapter(db(), ch4.id);
+
+    const impact = nodeDeletionImpact(db(), act.id);
+    expect(impact).toMatchObject({ title: 'Act 2', kind: 'act', chapters: 3, scenes: 0, chapterBoards: 1, suspicionLevels: 1, connectionReveals: 1, publishedSnapshots: 1 });
+    expect(impact.beats).toBeGreaterThanOrEqual(2);
+    // the overview layout belongs to no chapter, so it is not counted
+    expect(nodeDeletionImpact(db(), f.chapters[0]!.id)).toMatchObject({ kind: 'chapter', chapterBoards: 0, suspicionLevels: 0, publishedSnapshots: 0 });
+    expect(() => nodeDeletionImpact(db(), 'missing')).toThrow(NotFoundError);
   });
 });

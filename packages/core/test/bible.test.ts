@@ -225,3 +225,20 @@ describe('card sections', () => {
     expect(files.find((x) => x.path === 'bible/answer-key.md')!.content).not.toContain('Old money');
   });
 });
+
+describe('culprit', () => {
+  it('is validated, listed first in the answer key and marked on the card page', () => {
+    const { theo } = story();
+    expect(() => updateCard(db(), theo.id, { culprit: 'yes' as never })).toThrow(ValidationError);
+    let files = buildExport(db(), f.projectId);
+    expect(files.find((x) => x.path === 'bible/answer-key.md')!.content).toContain('## The culprit\n\n_Not set yet.');
+    updateCard(db(), theo.id, { culprit: true });
+    files = buildExport(db(), f.projectId);
+    const key = files.find((x) => x.path === 'bible/answer-key.md')!.content;
+    expect(key).toContain('## The culprit\n\n- **Theo Thomas** (suspect)');
+    expect(key.indexOf('## The culprit')).toBeLessThan(key.indexOf('## Theo Thomas'));
+    expect(files.find((x) => x.path === 'bible/characters/theo-thomas.md')!.content).toContain('suspect · **culprit** · canon: current');
+    updateCard(db(), theo.id, { culprit: false });
+    expect(buildExport(db(), f.projectId).find((x) => x.path === 'bible/answer-key.md')!.content).toContain('_Not set yet.');
+  });
+});

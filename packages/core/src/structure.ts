@@ -4,7 +4,7 @@ import { logChange } from './changelog';
 import { ConfirmationRequiredError, NotFoundError, ValidationError, assertOneOf, requireText } from './errors';
 import { newId } from './ids';
 import { positionBetween } from './positions';
-import { NODE_KINDS, NODE_STATUSES, beats, nodes, projects, type NodeKind, type NodeStatus } from './schema';
+import { NODE_KINDS, NODE_STATUSES, beats, connectionBeats, layouts, nodes, projects, snapshots, suspicion, type NodeKind, type NodeStatus } from './schema';
 import type { StructureNode } from './projects';
 
 const PARENT_KIND: Record<NodeKind, NodeKind | null> = { act: null, chapter: 'act', scene: 'chapter' };
@@ -136,6 +136,58 @@ export function reorderNode(db: Db, id: string, direction: 'earlier' | 'later'):
   });
 }
 
+export interface NodeDeletionImpact {
+  title: string;
+  kind: NodeKind;
+  /** Chapters and scenes that go with it (not counting the node itself). */
+  chapters: number;
+  scenes: number;
+  /** Beats placed in the node or anything beneath it. They move up to the parent, except for an act, where they are removed. */
+  beats: number;
+  publishedBeats: number;
+  /** Removed along with the node whatever its kind, because they belong to a specific chapter or act. */
+  chapterBoards: number;
+  suspicionLevels: number;
+  publishedSnapshots: number;
+  connectionReveals: number;
+}
+
+function subtreeOf(db: Executor, id: string): { node: StructureNode; doomed: Set<string>; all: StructureNode[] } {
+  const node = getNode(db, id);
+  const all = db.select().from(nodes).where(eq(nodes.projectId, node.projectId)).all();
+  const doomed = new Set<string>([id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const n of all) {
+      if (n.parentId && doomed.has(n.parentId) && !doomed.has(n.id)) {
+        doomed.add(n.id);
+        grew = true;
+      }
+    }
+  }
+  return { node, doomed, all };
+}
+
+/** What deleting this node would take with it, for the "are you sure" prompt. Changes nothing. */
+export function nodeDeletionImpact(db: Db, id: string): NodeDeletionImpact {
+  const { node, doomed, all } = subtreeOf(db, id);
+  const inTree = all.filter((n) => doomed.has(n.id) && n.id !== id);
+  const affected = db.select().from(beats).all().filter((b) => doomed.has(b.nodeId));
+  const count = <T,>(rows: T[], key: (r: T) => string | null) => rows.filter((r) => { const k = key(r); return k !== null && doomed.has(k); }).length;
+  return {
+    title: node.title,
+    kind: node.kind,
+    chapters: inTree.filter((n) => n.kind === 'chapter').length,
+    scenes: inTree.filter((n) => n.kind === 'scene').length,
+    beats: affected.length,
+    publishedBeats: affected.filter((b) => b.status === 'published').length,
+    chapterBoards: count(db.select().from(layouts).where(eq(layouts.projectId, node.projectId)).all(), (r) => r.scopeNodeId),
+    suspicionLevels: count(db.select().from(suspicion).all(), (r) => r.nodeId),
+    publishedSnapshots: count(db.select().from(snapshots).where(eq(snapshots.projectId, node.projectId)).all(), (r) => r.nodeId),
+    connectionReveals: count(db.select().from(connectionBeats).all(), (r) => r.nodeId),
+  };
+}
+
 export interface DeleteNodeResult {
   /** Beats moved up to the parent (so they become "somewhere in" the parent). */
   movedBeats: number;
@@ -149,19 +201,7 @@ export interface DeleteNodeResult {
  * Deleting an act removes its beats.
  */
 export function deleteNode(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): DeleteNodeResult {
-  const node = getNode(db, id);
-
-  const all = db.select().from(nodes).where(eq(nodes.projectId, node.projectId)).all();
-  const doomed = new Set<string>([id]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const n of all) {
-      if (n.parentId && doomed.has(n.parentId) && !doomed.has(n.id)) {
-        doomed.add(n.id);
-        grew = true;
-      }
-    }
-  }
+  const { node, doomed } = subtreeOf(db, id);
 
   const affected = db.select().from(beats).orderBy(asc(beats.position), asc(beats.id)).all().filter((b) => doomed.has(b.nodeId));
   const published = affected.filter((b) => b.status === 'published').length;

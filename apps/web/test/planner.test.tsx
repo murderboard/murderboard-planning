@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { addNode, createBeat, createCard, createProject, openDb, type OpenedDb, type StructureNode } from '@murderboard/core';
+import { addNode, createBeat, createCard, createFact, createProject, openDb, type OpenedDb, type StructureNode } from '@murderboard/core';
 import { createApp } from '../../api/src/app';
 import { App } from '../src/App';
 
@@ -32,6 +32,18 @@ afterEach(() => {
 const chip = (name: RegExp) => screen.findByRole('button', { name });
 
 describe('planner UI', () => {
+  it("calls a fact's surface beat 'Introduce' and a card's 'Surface'", async () => {
+    const fact = createFact(opened.db, { cardId, surfaceText: 'Wore a red coat' });
+    createBeat(opened.db, { targetType: 'fact', targetId: fact.id, nodeId: ch[0]!.id, kind: 'surface' });
+    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[1]!.id, kind: 'surface' });
+    render(<App />);
+    expect(await chip(/^Introduce Wore a red coat in Ch 1/)).toBeTruthy();
+    expect(await chip(/^Surface Della in Ch 2/)).toBeTruthy();
+    const menu = screen.getByLabelText('Add beat for Wore a red coat in Ch 3');
+    expect(within(menu).getByRole('option', { name: 'Introduce' })).toBeTruthy();
+    expect(within(menu).queryByRole('option', { name: 'Surface' })).toBeNull();
+  });
+
   it('shows an empty-state when there are no cards, and lets you add one', async () => {
     cleanup();
     const other = openDb(':memory:');

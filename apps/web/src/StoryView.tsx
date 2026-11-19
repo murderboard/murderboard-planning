@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { NodePatch, NodeStatus, NodeKind, PlannerData } from '@murderboard/core';
-import { withConfirm } from './actions';
+import { confirmDeleteNode, withConfirm } from './actions';
 import { api } from './api';
 import { NODE_STATUSES } from './constants';
 
@@ -9,41 +9,12 @@ type Run = (fn: () => Promise<unknown>) => void;
 
 const KIND_CHILD: Record<NodeKind, NodeKind | null> = { act: 'chapter', chapter: 'scene', scene: null };
 
-function subtreeIds(tree: Tree): Set<string> {
-  const ids = new Set<string>([tree.node.id]);
-  const walk = (t: Tree) => t.children.forEach((c) => (ids.add(c.node.id), walk(c)));
-  walk(tree);
-  return ids;
-}
-
-function countNodes(tree: Tree, kind: NodeKind): number {
-  return tree.children.reduce((n, c) => n + countNodes(c, kind), 0) + tree.children.filter((c) => c.node.kind === kind).length;
-}
-
 /** The story-wide editor: acts, chapters and scenes, and the details the briefings are built from. */
 export function StoryView({ data, run }: { data: PlannerData; run: Run }) {
   const projectId = data.project.id;
-  const beatCount = (tree: Tree) => {
-    const ids = subtreeIds(tree);
-    return data.beats.filter((b) => ids.has(b.nodeId)).length;
-  };
-
   const remove = (tree: Tree) => {
     const { node } = tree;
-    const beats = beatCount(tree);
-    let message: string;
-    if (node.kind === 'act') {
-      const chapters = countNodes(tree, 'chapter');
-      message =
-        `Delete ${node.title}?` +
-        (chapters > 0 ? ` Its ${chapters} chapter${chapters === 1 ? '' : 's'} go with it.` : '') +
-        (beats > 0 ? ` The ${beats} beat${beats === 1 ? '' : 's'} placed in it are removed too, since an act has nowhere above it to move them.` : '') +
-        ' This cannot be undone.';
-    } else {
-      message = `Delete ${node.title}?${beats > 0 ? ` Its ${beats} beat${beats === 1 ? '' : 's'} move up to the ${node.kind === 'chapter' ? 'act' : 'chapter'}.` : ''}`;
-    }
-    if (!window.confirm(message)) return;
-    run(() => withConfirm((c) => api.deleteNode(node.id, c)));
+    void confirmDeleteNode(node.id, node.title).then((ok) => ok && run(() => withConfirm((c) => api.deleteNode(node.id, c))));
   };
 
   return (

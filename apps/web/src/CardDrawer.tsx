@@ -3,7 +3,7 @@ import type { CardDetail, CardType, CanonStatus, FactTag, TimelineBeat } from '@
 import { withConfirm } from './actions';
 import { api } from './api';
 import { Placement, type NodeOption, type PlacementHandlers } from './Placement';
-import { SECTION_TITLES, CANON_STATUSES, CARD_TYPES, FACT_TAGS, KIND_LABEL, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
+import { SECTION_TITLES, CANON_STATUSES, CARD_TYPES, FACT_TAGS, kindChipLabel, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
 
 
 
@@ -139,6 +139,9 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
   );
 }
 
+/** Card types that can be the one who did it. */
+const CULPRIT_TYPES = ['suspect', 'poi', 'witness', 'other'] as const;
+
 const CARD_KINDS = ['introduce', 'retire'] as const;
 const FACT_KINDS = ['plant', 'surface', 'reframe', 'resolve'] as const;
 
@@ -148,27 +151,28 @@ function BeatList({ beats, empty }: { beats: TimelineBeat[]; empty: string }) {
     <ol className="beat-list">
       {beats.map(({ beat, nodeTitle }) => (
         <li key={beat.id}>
-          {nodeTitle} · {KIND_LABEL[beat.kind]} · {beat.audience} · {beat.status}
+          {nodeTitle} · {kindChipLabel(beat.kind, beat.targetType === 'fact')} · {beat.audience} · {beat.status}
         </li>
       ))}
     </ol>
   );
 }
 
-function CardForm({ detail, onSave }: { detail: CardDetail; onSave: (patch: { name: string; type: CardType; aliases: string[]; canonStatus: CanonStatus; privateNotes: string | null }) => void }) {
+function CardForm({ detail, onSave }: { detail: CardDetail; onSave: (patch: { name: string; type: CardType; aliases: string[]; canonStatus: CanonStatus; privateNotes: string | null; culprit: boolean }) => void }) {
   const c = detail.card;
   const [name, setName] = useState(c.name);
   const [type, setType] = useState<CardType>(c.type);
   const [aliases, setAliases] = useState(c.aliases.join(', '));
   const [canon, setCanon] = useState<CanonStatus>(c.canonStatus);
   const [notes, setNotes] = useState(c.privateNotes ?? '');
+  const [culprit, setCulprit] = useState(c.culprit);
   return (
     <form
       className="drawer-form"
       aria-label="Card details"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ name, type, aliases: aliases.split(',').map((a) => a.trim()).filter(Boolean), canonStatus: canon, privateNotes: notes.trim() || null });
+        onSave({ name, type, aliases: aliases.split(',').map((a) => a.trim()).filter(Boolean), canonStatus: canon, privateNotes: notes.trim() || null, culprit });
       }}
     >
       <label>
@@ -195,6 +199,12 @@ function CardForm({ detail, onSave }: { detail: CardDetail; onSave: (patch: { na
           ))}
         </select>
       </label>
+      {(CULPRIT_TYPES as readonly string[]).includes(type) && (
+        <label className="check">
+          <input type="checkbox" checked={culprit} onChange={(e) => setCulprit(e.target.checked)} />
+          Culprit (an accomplice counts too; only the answer key and bible say so)
+        </label>
+      )}
       <label>
         Private notes
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Never shown to readers" />

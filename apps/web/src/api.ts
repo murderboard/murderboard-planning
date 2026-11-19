@@ -1,4 +1,4 @@
-import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
+import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeDeletionImpact, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
 import type { SuspicionLevel, TimelineEntry } from '@murderboard/core';
 import type { Audience, BoardData, CardDetail, KnownData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
 
@@ -42,6 +42,7 @@ export const api = {
     send('POST', `/api/projects/${projectId}/nodes`, input),
   updateNode: (id: string, patch: NodePatch) => send('PATCH', `/api/nodes/${id}`, patch),
   reorderNode: (id: string, direction: 'earlier' | 'later') => send('POST', `/api/nodes/${id}/reorder`, { direction }),
+  nodeDeletionImpact: (id: string) => request<{ impact: NodeDeletionImpact }>(`/api/nodes/${id}/deletion-impact`).then((r) => r.impact),
   deleteNode: (id: string, confirmPublished = false) => send('DELETE', `/api/nodes/${id}${confirmQuery(confirmPublished)}`),
 
   addCard: (projectId: string, input: { type: CardType; name: string }) => send('POST', `/api/projects/${projectId}/cards`, input),

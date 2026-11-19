@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AttentionItem, BeatKind, BeatPatch, CardType, PlannerData } from '@murderboard/core';
-import { withConfirm } from './actions';
+import { confirmDeleteNode, withConfirm } from './actions';
 import { api } from './api';
 import { AttentionPanel } from './Attention';
 import { BeatEditor } from './BeatEditor';
@@ -126,8 +126,10 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
     onReorderNode: (nodeId, direction) => void act(() => api.reorderNode(nodeId, direction)),
     onDeleteNode: (nodeId) => {
       const node = data.columns.find((c) => c.node.id === nodeId)?.node;
-      if (!node || !window.confirm(`Delete ${node.title}? Its beats move up to the act.`)) return;
-      void act(() => withConfirm((c) => api.deleteNode(nodeId, c)));
+      if (!node) return;
+      void confirmDeleteNode(nodeId, node.title).then((ok) => {
+        if (ok) void act(() => withConfirm((c) => api.deleteNode(nodeId, c)));
+      });
     },
     onAddFact: (cardId, surfaceText) => void act(() => api.addFact(cardId, { surfaceText })),
     onOpenCard: setDrawerCardId,
