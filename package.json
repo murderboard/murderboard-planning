@@ -1,0 +1,29 @@
+{
+  "name": "murderboard-planning",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first planner for murder mystery plots: cards, reveal beats, per-chapter boards and a generated story bible.",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w @murderboard/api\" \"npm run dev -w @murderboard/web\"",
+    "build": "npm run build -w @murderboard/web",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "db:generate": "npm run db:generate -w @murderboard/core",
+    "db:seed": "npm run db:seed -w @murderboard/core"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "concurrently": "^10.0.7",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}
