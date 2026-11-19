@@ -6,7 +6,9 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Status
 
-Milestone 0 (scaffold): schema, migrations, a seed script, and a thin API and web shell that opens a project with three acts. No planning features yet.
+Milestone 1 (structure view and beat planner): add acts and chapters, add cards and facts, place beats (introduce, plant, surface, reframe, resolve, retire) on acts or chapters, and drag a beat to another chapter (or use "Move to" in the beat editor). A "Needs attention" list flags beats that now look out of order after a move. Moving a drafted beat warns; moving or deleting a published beat asks first.
+
+Not built yet: boards with per-chapter layouts (M2), the "what do we know at chapter N" view (M3), story bible and chapter briefing export (M4).
 
 ## Setup
 

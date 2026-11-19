@@ -1,0 +1,70 @@
+import { asc, eq } from 'drizzle-orm';
+import type { Beat } from './beats';
+import type { Card, Fact } from './cards';
+import { checkContinuity, type AttentionItem } from './continuity';
+import type { Db } from './db';
+import { NotFoundError } from './errors';
+import { getProjectTree, type NodeTree, type Project, type StructureNode } from './projects';
+import { beats, cards, facts, nodes } from './schema';
+
+export interface PlannerColumn {
+  node: StructureNode;
+  /** 0 for an act, 1 for a chapter, 2 for a scene. */
+  depth: number;
+}
+
+export interface PlannerCard {
+  card: Card;
+  facts: Fact[];
+}
+
+/** Everything the beat planner needs in one go. */
+export interface PlannerData {
+  project: Project;
+  structure: NodeTree[];
+  /** The structure flattened in story order: one grid column per node. */
+  columns: PlannerColumn[];
+  cards: PlannerCard[];
+  beats: Beat[];
+  attention: AttentionItem[];
+}
+
+function flatten(trees: NodeTree[], depth = 0): PlannerColumn[] {
+  return trees.flatMap((t) => [{ node: t.node, depth }, ...flatten(t.children, depth + 1)]);
+}
+
+export function getPlanner(db: Db, projectId: string): PlannerData {
+  const tree = getProjectTree(db, projectId);
+  if (!tree) throw new NotFoundError('Project not found.');
+
+  const allNodes = db.select().from(nodes).where(eq(nodes.projectId, projectId)).all();
+  const allCards = db.select().from(cards).where(eq(cards.projectId, projectId)).orderBy(asc(cards.id)).all();
+  const allFacts = db
+    .select({ fact: facts })
+    .from(facts)
+    .innerJoin(cards, eq(facts.cardId, cards.id))
+    .where(eq(cards.projectId, projectId))
+    .orderBy(asc(facts.position), asc(facts.id))
+    .all()
+    .map((r) => r.fact);
+  const allBeats = db
+    .select({ beat: beats })
+    .from(beats)
+    .innerJoin(nodes, eq(beats.nodeId, nodes.id))
+    .where(eq(nodes.projectId, projectId))
+    .orderBy(asc(beats.position), asc(beats.id))
+    .all()
+    .map((r) => r.beat);
+
+  const factsByCard = new Map<string, Fact[]>();
+  for (const f of allFacts) factsByCard.set(f.cardId, [...(factsByCard.get(f.cardId) ?? []), f]);
+
+  return {
+    project: tree.project,
+    structure: tree.structure,
+    columns: flatten(tree.structure),
+    cards: allCards.map((card) => ({ card, facts: factsByCard.get(card.id) ?? [] })),
+    beats: allBeats,
+    attention: checkContinuity({ nodes: allNodes, cards: allCards, facts: allFacts, beats: allBeats }),
+  };
+}

@@ -1,19 +1,60 @@
-import type { Project, ProjectTree } from '@murderboard/core';
+import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
+import type { CardType, FactTag } from '@murderboard/core';
+
+/** An error from the API. `code` is "confirmation_required" when a published beat is involved. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+  get needsConfirmation() {
+    return this.code === 'confirmation_required';
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
-  const body = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code);
   return body as T;
 }
+
+const send = <T>(method: string, path: string, body?: unknown) =>
+  request<T>(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+const confirmQuery = (confirmPublished: boolean) => (confirmPublished ? '?confirmPublished=true' : '');
 
 export const api = {
   listProjects: () => request<{ projects: Project[] }>('/api/projects').then((r) => r.projects),
   getProject: (id: string) => request<ProjectTree>(`/api/projects/${id}`),
-  createProject: (title: string) =>
-    request<ProjectTree>('/api/projects', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title }),
-    }),
+  createProject: (title: string) => send<ProjectTree>('POST', '/api/projects', { title }),
+  planner: (projectId: string) => request<PlannerData>(`/api/projects/${projectId}/planner`),
+
+  addNode: (projectId: string, input: { parentId: string | null; kind: NodeKind; title: string }) =>
+    send('POST', `/api/projects/${projectId}/nodes`, input),
+  updateNode: (id: string, patch: NodePatch) => send('PATCH', `/api/nodes/${id}`, patch),
+  reorderNode: (id: string, direction: 'earlier' | 'later') => send('POST', `/api/nodes/${id}/reorder`, { direction }),
+  deleteNode: (id: string, confirmPublished = false) => send('DELETE', `/api/nodes/${id}${confirmQuery(confirmPublished)}`),
+
+  addCard: (projectId: string, input: { type: CardType; name: string }) => send('POST', `/api/projects/${projectId}/cards`, input),
+  updateCard: (id: string, patch: CardPatch) => send('PATCH', `/api/cards/${id}`, patch),
+  deleteCard: (id: string, confirmPublished = false) => send('DELETE', `/api/cards/${id}${confirmQuery(confirmPublished)}`),
+  addFact: (cardId: string, input: { surfaceText: string; trueText?: string | null; tag?: FactTag }) =>
+    send('POST', `/api/cards/${cardId}/facts`, input),
+  updateFact: (id: string, patch: FactPatch) => send('PATCH', `/api/facts/${id}`, patch),
+  deleteFact: (id: string, confirmPublished = false) => send('DELETE', `/api/facts/${id}${confirmQuery(confirmPublished)}`),
+
+  addBeat: (input: CreateBeatInput) => send<{ beat: Beat }>('POST', '/api/beats', input),
+  updateBeat: (id: string, patch: BeatPatch, confirmPublished = false) =>
+    send<{ beat: Beat }>('PATCH', `/api/beats/${id}${confirmQuery(confirmPublished)}`, patch),
+  moveBeat: (id: string, nodeId: string, confirmPublished = false) =>
+    send<MoveBeatResult>('POST', `/api/beats/${id}/move`, { nodeId, confirmPublished }),
+  deleteBeat: (id: string, confirmPublished = false) => send('DELETE', `/api/beats/${id}${confirmQuery(confirmPublished)}`),
 };

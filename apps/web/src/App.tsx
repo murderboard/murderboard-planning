@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { NodeTree, ProjectTree } from '@murderboard/core';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { AttentionItem, BeatKind, BeatPatch, CardType, PlannerData } from '@murderboard/core';
+import { withConfirm } from './actions';
 import { api } from './api';
+import { AttentionPanel } from './Attention';
+import { BeatEditor } from './BeatEditor';
+import { CARD_TYPES } from './constants';
+import { PlannerGrid, type PlannerHandlers } from './Planner';
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; message: string }
   | { state: 'empty' }
-  | { state: 'ready'; tree: ProjectTree };
+  | { state: 'ready'; data: PlannerData };
 
 export function App() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -15,7 +20,7 @@ export function App() {
     try {
       const projects = await api.listProjects();
       const first = projects[0];
-      setLoad(first ? { state: 'ready', tree: await api.getProject(first.id) } : { state: 'empty' });
+      setLoad(first ? { state: 'ready', data: await api.planner(first.id) } : { state: 'empty' });
     } catch (err) {
       setLoad({ state: 'error', message: err instanceof Error ? err.message : String(err) });
     }
@@ -37,7 +42,7 @@ export function App() {
         </p>
       )}
       {load.state === 'empty' && <NewProject onCreated={refresh} />}
-      {load.state === 'ready' && <Structure tree={load.tree} />}
+      {load.state === 'ready' && <Planner data={load.data} reload={refresh} />}
     </main>
   );
 }
@@ -59,7 +64,7 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
   return (
     <form onSubmit={submit} className="new-project">
       <p>No projects yet. Name your mystery to start with three acts.</p>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Working title" autoFocus />
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Working title" aria-label="Project title" autoFocus />
       <button type="submit" disabled={!title.trim()}>
         Create project
       </button>
@@ -72,32 +77,121 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-function Structure({ tree }: { tree: ProjectTree }) {
+function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<void> }) {
+  const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
+  const projectId = data.project.id;
+
+  /** Run a change, then reload. Errors and warnings land in the notice bar. */
+  const act = useCallback(
+    async (fn: () => Promise<unknown>) => {
+      setNotice(null);
+      try {
+        const result = await fn();
+        const warnings = (result as { warnings?: unknown } | undefined)?.warnings;
+        if (Array.isArray(warnings) && warnings.length > 0) setNotice({ kind: 'info', text: warnings.join(' ') });
+      } catch (err) {
+        setNotice({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+      }
+      await reload();
+    },
+    [reload],
+  );
+
+  const selectedBeat = data.beats.find((b) => b.id === selectedBeatId) ?? null;
+  const flagged = useMemo(() => new Set(data.attention.flatMap((a) => a.beatIds)), [data.attention]);
+
+  const handlers: PlannerHandlers = {
+    onAddBeat: (targetType, targetId, nodeId, kind: BeatKind) =>
+      void act(async () => {
+        const { beat } = await api.addBeat({ targetType, targetId, nodeId, kind });
+        setSelectedBeatId(beat.id);
+      }),
+    onMoveBeat: (beatId, nodeId) => void act(() => withConfirm((c) => api.moveBeat(beatId, nodeId, c))),
+    onSelectBeat: setSelectedBeatId,
+    onAddChapter: (actId) =>
+      void act(async () => {
+        const n = data.columns.filter((c) => c.node.kind === 'chapter').length + 1;
+        await api.addNode(projectId, { parentId: actId, kind: 'chapter', title: `Chapter ${n}` });
+      }),
+    onReorderNode: (nodeId, direction) => void act(() => api.reorderNode(nodeId, direction)),
+    onDeleteNode: (nodeId) => {
+      const node = data.columns.find((c) => c.node.id === nodeId)?.node;
+      if (!node || !window.confirm(`Delete ${node.title}? Its beats move up to the act.`)) return;
+      void act(() => withConfirm((c) => api.deleteNode(nodeId, c)));
+    },
+    onAddFact: (cardId, surfaceText) => void act(() => api.addFact(cardId, { surfaceText })),
+  };
+
+  const selectAttention = (item: AttentionItem) => setSelectedBeatId(item.beatIds[0] ?? null);
+
+  const save = (patch: BeatPatch) => selectedBeat && void act(() => withConfirm((c) => api.updateBeat(selectedBeat.id, patch, c)));
+
   return (
     <section>
-      <h2>{tree.project.title}</h2>
-      <ol className="acts">
-        {tree.structure.map((act) => (
-          <ActColumn key={act.node.id} act={act} />
-        ))}
-      </ol>
+      <h2>{data.project.title}</h2>
+      <Toolbar
+        onAddCard={(type, name) => void act(() => api.addCard(projectId, { type, name }))}
+        onAddAct={() => void act(() => api.addNode(projectId, { parentId: null, kind: 'act', title: `Act ${data.structure.length + 1}` }))}
+      />
+      {notice && (
+        <p role={notice.kind === 'error' ? 'alert' : 'status'} className={notice.kind === 'error' ? 'error' : 'notice'}>
+          {notice.text}
+        </p>
+      )}
+      <div className="layout">
+        <div className="grid-wrap">
+          <PlannerGrid data={data} selectedBeatId={selectedBeatId} flaggedBeatIds={flagged} handlers={handlers} />
+        </div>
+        <div className="side">
+          <AttentionPanel items={data.attention} onSelect={selectAttention} />
+          {selectedBeat && (
+            <BeatEditor
+              key={JSON.stringify(selectedBeat)}
+              beat={selectedBeat}
+              data={data}
+              onSave={save}
+              onMove={(nodeId) => handlers.onMoveBeat(selectedBeat.id, nodeId)}
+              onDelete={() => {
+                void act(() => withConfirm((c) => api.deleteBeat(selectedBeat.id, c)));
+                setSelectedBeatId(null);
+              }}
+              onClose={() => setSelectedBeatId(null)}
+            />
+          )}
+        </div>
+      </div>
     </section>
   );
 }
 
-function ActColumn({ act }: { act: NodeTree }) {
+function Toolbar({ onAddCard, onAddAct }: { onAddCard: (type: CardType, name: string) => void; onAddAct: () => void }) {
+  const [type, setType] = useState<CardType>('suspect');
+  const [name, setName] = useState('');
   return (
-    <li className="act">
-      <h3>{act.node.title}</h3>
-      {act.children.length === 0 ? (
-        <p className="muted">No chapters yet</p>
-      ) : (
-        <ul>
-          {act.children.map((ch) => (
-            <li key={ch.node.id}>{ch.node.title}</li>
-          ))}
-        </ul>
-      )}
-    </li>
+    <form
+      className="toolbar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        onAddCard(type, name);
+        setName('');
+      }}
+    >
+      <select value={type} onChange={(e) => setType(e.target.value as CardType)} aria-label="Card type">
+        {CARD_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+      </select>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New card name" aria-label="New card name" />
+      <button type="submit" disabled={!name.trim()}>
+        Add card
+      </button>
+      <button type="button" className="link" onClick={onAddAct}>
+        + act
+      </button>
+    </form>
   );
 }

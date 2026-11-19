@@ -1,6 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
@@ -8,17 +7,23 @@ import * as schema from './schema';
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
+/** The handle passed to a `db.transaction(...)` callback. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Anything you can run queries on: the database or a transaction. */
+export type Executor = Db | Tx;
+
 export interface OpenedDb {
   db: Db;
   sqlite: Database.Database;
   close: () => void;
 }
 
-const MIGRATIONS_FOLDER = fileURLToPath(new URL('../drizzle', import.meta.url));
+const MIGRATIONS_FOLDER = join(import.meta.dirname, '../drizzle');
 
 /** Where the working database lives unless MURDERBOARD_DB says otherwise: <repo>/data/murderboard.db */
 export function defaultDbPath(): string {
-  return process.env.MURDERBOARD_DB ?? fileURLToPath(new URL('../../../data/murderboard.db', import.meta.url));
+  return process.env.MURDERBOARD_DB ?? join(import.meta.dirname, '../../../data/murderboard.db');
 }
 
 /**
