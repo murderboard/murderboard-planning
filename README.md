@@ -43,6 +43,16 @@ On first run the web page asks you to name a project and creates it with three a
 
 `better-sqlite3` is a native module. `npm install` normally downloads a prebuilt binary for your machine; if it has to compile instead, you need the Xcode command line tools (`xcode-select --install`).
 
+## Using it on your phone
+
+On the same Wi-Fi as your laptop:
+
+```sh
+npm run dev:phone
+```
+
+Vite prints a `Network:` address such as `http://192.168.1.23:5173`; open it on the phone. On a Mac you can also run `ipconfig getifaddr en0`. Allow incoming connections if macOS asks. Only the web server is exposed: it forwards `/api` to the API, which stays on loopback. There is no login, so anyone on the same network can open and edit it. Use a network you trust, and use plain `npm run dev` otherwise.
+
 ## Commands
 
 | Command | What it does |

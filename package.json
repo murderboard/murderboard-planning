@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w @murderboard/api\" \"npm run dev -w @murderboard/web\"",
+    "dev:phone": "concurrently -n api,web -c blue,magenta \"npm run dev -w @murderboard/api\" \"npm run dev:lan -w @murderboard/web\"",
     "build": "npm run build -w @murderboard/web",
     "typecheck": "tsc -b",
     "test": "vitest run",
