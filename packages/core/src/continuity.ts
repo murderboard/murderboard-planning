@@ -20,7 +20,8 @@ export type AttentionRule =
   | 'retire_without_resolve'
   | 'missing_setup'
   | 'card_not_introduced'
-  | 'act_level_leftover';
+  | 'act_level_leftover'
+  | 'suspicion_jump';
 
 export type AttentionSeverity = 'warning' | 'info';
 
@@ -41,6 +42,8 @@ export interface ContinuityInput {
   cards: Card[];
   facts: Fact[];
   beats: Beat[];
+  /** Hand-set suspicion levels; checked for jumps nothing in the story explains. */
+  suspicion?: { cardId: string; nodeId: string; level: string }[];
 }
 
 const VERB: Record<BeatKind, string> = {
@@ -247,6 +250,38 @@ export function checkContinuity(input: ContinuityInput): AttentionItem[] {
       targetId: b.targetId,
       nodeId: b.nodeId,
     });
+  }
+
+  // A suspect's level changes at a chapter where nothing about them happens on the page.
+  const LEVEL_LABEL: Record<string, string> = { unsuspected: 'unsuspected', suspected: 'suspected', prime_suspect: 'a prime suspect', cleared: 'cleared' };
+  const startOf = (id: string) => spans.get(id)?.start ?? 0;
+  const touched = (cardId: string, nodeId: string) => {
+    const span = spans.get(nodeId);
+    if (!span) return false;
+    const ids = new Set([cardId, ...(factsByCard.get(cardId) ?? []).map((f) => f.id)]);
+    return input.beats.some((b) => ids.has(b.targetId) && (spans.get(b.nodeId)?.start ?? -1) >= span.start && (spans.get(b.nodeId)?.end ?? -1) <= span.end);
+  };
+  const byCard = new Map<string, { nodeId: string; level: string }[]>();
+  for (const s of input.suspicion ?? []) byCard.set(s.cardId, [...(byCard.get(s.cardId) ?? []), s]);
+  for (const [cardId, rows] of byCard) {
+    const sorted = [...rows].sort((a, b) => startOf(a.nodeId) - startOf(b.nodeId));
+    let previous = 'unsuspected';
+    for (const row of sorted) {
+      if (row.level !== previous && !touched(cardId, row.nodeId)) {
+        const name = input.cards.find((c) => c.id === cardId)?.name ?? 'A card';
+        items.push({
+          id: `suspicion_jump:${cardId}:${row.nodeId}`,
+          rule: 'suspicion_jump',
+          severity: 'info',
+          message: `"${name}" goes from ${LEVEL_LABEL[previous] ?? previous} to ${LEVEL_LABEL[row.level] ?? row.level} in ${nodeTitle(row.nodeId)}, but no beat about them happens there.`,
+          beatIds: [],
+          targetType: 'card',
+          targetId: cardId,
+          nodeId: row.nodeId,
+        });
+      }
+      previous = row.level;
+    }
   }
 
   return items.sort((a, b) => Number(a.severity === 'info') - Number(b.severity === 'info') || a.id.localeCompare(b.id));

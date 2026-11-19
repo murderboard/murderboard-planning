@@ -5,7 +5,7 @@ import { checkContinuity, type AttentionItem } from './continuity';
 import type { Db } from './db';
 import { NotFoundError } from './errors';
 import { getProjectTree, type NodeTree, type Project, type StructureNode } from './projects';
-import { beats, cards, facts, nodes } from './schema';
+import { beats, cards, facts, nodes, suspicion } from './schema';
 
 export interface PlannerColumn {
   node: StructureNode;
@@ -56,6 +56,8 @@ export function getPlanner(db: Db, projectId: string): PlannerData {
     .all()
     .map((r) => r.beat);
 
+  const allSuspicion = db.select({ s: suspicion }).from(suspicion).innerJoin(cards, eq(suspicion.cardId, cards.id)).where(eq(cards.projectId, projectId)).all().map((r) => r.s);
+
   const factsByCard = new Map<string, Fact[]>();
   for (const f of allFacts) factsByCard.set(f.cardId, [...(factsByCard.get(f.cardId) ?? []), f]);
 
@@ -65,6 +67,6 @@ export function getPlanner(db: Db, projectId: string): PlannerData {
     columns: flatten(tree.structure),
     cards: allCards.map((card) => ({ card, facts: factsByCard.get(card.id) ?? [] })),
     beats: allBeats,
-    attention: checkContinuity({ nodes: allNodes, cards: allCards, facts: allFacts, beats: allBeats }),
+    attention: checkContinuity({ nodes: allNodes, cards: allCards, facts: allFacts, beats: allBeats, suspicion: allSuspicion }),
   };
 }

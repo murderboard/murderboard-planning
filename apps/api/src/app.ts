@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { registerPlannerRoutes } from './routes';
+import { registerPlannerRoutes, type RouteOptions } from './routes';
 import { createProject, getProjectTree, listProjects, type Db } from '@murderboard/core';
 
 /** Build the HTTP app around a database. Kept separate from the server so tests can call it directly. */
-export function createApp(db: Db) {
+export function createApp(db: Db, options: RouteOptions = {}) {
   const app = new Hono();
 
   app.get('/api/health', (c) => c.json({ ok: true }));
@@ -33,7 +33,7 @@ export function createApp(db: Db) {
     return tree ? c.json(tree) : c.json({ error: 'Project not found.' }, 404);
   });
 
-  registerPlannerRoutes(app, db);
+  registerPlannerRoutes(app, db, options);
 
   return app;
 }

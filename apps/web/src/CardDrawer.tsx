@@ -2,10 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CardDetail, CardType, CanonStatus, FactTag, TimelineBeat } from '@murderboard/core';
 import { withConfirm } from './actions';
 import { api } from './api';
-import { CANON_STATUSES, CARD_TYPES, FACT_TAGS, KIND_LABEL } from './constants';
+import { CANON_STATUSES, CARD_TYPES, FACT_TAGS, KIND_LABEL, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
+
+export interface ChapterOption {
+  id: string;
+  title: string;
+}
 
 /** The card drawer: everything about one card, including the private parts. Opens over any view. */
-export function CardDrawer({ cardId, onClose, onChanged }: { cardId: string; onClose: () => void; onChanged: () => Promise<void> }) {
+export function CardDrawer({ cardId, onClose, onChanged, chapters = [] }: { cardId: string; onClose: () => void; onChanged: () => Promise<void>; chapters?: ChapterOption[] }) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,6 +76,15 @@ export function CardDrawer({ cardId, onClose, onChanged }: { cardId: string; onC
             <h3>Card timeline</h3>
             <BeatList beats={detail.beats} empty="Not placed in the story yet." />
           </section>
+
+          {detail.card.type === 'suspect' && (
+            <SuspicionSection
+              detail={detail}
+              chapters={chapters}
+              onSet={(nodeId, level, note) => void act(() => api.setSuspicion(cardId, { nodeId, level, ...(note ? { note } : {}) }))}
+              onClear={(nodeId) => void act(() => api.clearSuspicion(cardId, nodeId))}
+            />
+          )}
 
           <section aria-label="Connections">
             <h3>Connections</h3>
@@ -247,5 +261,67 @@ function AddFact({ onAdd }: { onAdd: (text: string) => void }) {
         Add fact
       </button>
     </form>
+  );
+}
+
+function SuspicionSection({
+  detail,
+  chapters,
+  onSet,
+  onClear,
+}: {
+  detail: CardDetail;
+  chapters: ChapterOption[];
+  onSet: (nodeId: string, level: (typeof SUSPICION_LEVELS)[number], note: string) => void;
+  onClear: (nodeId: string) => void;
+}) {
+  const [nodeId, setNodeId] = useState(chapters[0]?.id ?? '');
+  const [level, setLevel] = useState<(typeof SUSPICION_LEVELS)[number]>('suspected');
+  const [note, setNote] = useState('');
+  return (
+    <section aria-label="Suspicion">
+      <h3>Suspicion</h3>
+      <p className="muted small">Starts unsuspected. Each change carries forward until the next one.</p>
+      {detail.suspicion.length === 0 && <p className="muted small">No changes set.</p>}
+      <ul>
+        {detail.suspicion.map((s) => (
+          <li key={s.nodeId}>
+            {s.nodeTitle}: {SUSPICION_LABEL[s.level]}
+            {s.note ? ` — ${s.note}` : ''}{' '}
+            <button type="button" className="link" aria-label={`Clear suspicion at ${s.nodeTitle}`} onClick={() => onClear(s.nodeId)}>
+              clear
+            </button>
+          </li>
+        ))}
+      </ul>
+      {chapters.length > 0 && (
+        <form
+          className="inline-form"
+          aria-label="Set suspicion"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSet(nodeId, level, note.trim());
+            setNote('');
+          }}
+        >
+          <select value={nodeId} onChange={(e) => setNodeId(e.target.value)} aria-label="Suspicion at">
+            {chapters.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+          <select value={level} onChange={(e) => setLevel(e.target.value as (typeof SUSPICION_LEVELS)[number])} aria-label="Suspicion level">
+            {SUSPICION_LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {SUSPICION_LABEL[l]}
+              </option>
+            ))}
+          </select>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (optional)" aria-label="Suspicion note" />
+          <button type="submit">Set</button>
+        </form>
+      )}
+    </section>
   );
 }

@@ -4,6 +4,16 @@ import {
   NotFoundError,
   ValidationError,
   addNode,
+  buildBriefing,
+  buildExport,
+  clearSuspicion,
+  createTimelineEvent,
+  deleteTimelineEvent,
+  listTimeline,
+  moveTimelineEvent,
+  setSuspicion,
+  updateTimelineEvent,
+  writeExport,
   clearCardPosition,
   createBeat,
   createConnection,
@@ -53,7 +63,12 @@ export function handleError(err: unknown, c: Context) {
   return c.json({ error: 'Something went wrong.' }, 500);
 }
 
-export function registerPlannerRoutes(app: Hono, db: Db) {
+export interface RouteOptions {
+  /** Where "write files" puts the generated bible. */
+  outputDir?: string;
+}
+
+export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions = {}) {
   app.onError(handleError);
 
   app.get('/api/projects/:id/planner', (c) => c.json(getPlanner(db, c.req.param('id'))));
@@ -151,4 +166,43 @@ export function registerPlannerRoutes(app: Hono, db: Db) {
     return c.json(getKnown(db, c.req.param('id'), !scope || scope === 'overview' ? null : scope, audience as never));
   });
   app.get('/api/cards/:id/detail', (c) => c.json(getCardDetail(db, c.req.param('id'))));
+  // Suspicion, set by hand per chapter or scene
+  app.put('/api/cards/:id/suspicion', async (c) => {
+    const b = await readBody(c);
+    return c.json({ ok: true, suspicion: setSuspicion(db, { cardId: c.req.param('id'), nodeId: b.nodeId as string, level: b.level as never, ...(typeof b.note === 'string' ? { note: b.note } : {}) }) });
+  });
+  app.delete('/api/cards/:id/suspicion/:nodeId', (c) => {
+    clearSuspicion(db, { cardId: c.req.param('id'), nodeId: c.req.param('nodeId') });
+    return c.json({ ok: true });
+  });
+
+  // Timeline of what really happened vs what is public
+  app.get('/api/projects/:id/timeline', (c) => c.json({ events: listTimeline(db, c.req.param('id')) }));
+  app.post('/api/projects/:id/timeline', async (c) => {
+    const b = await readBody(c);
+    return c.json({ entry: createTimelineEvent(db, c.req.param('id'), b as never) }, 201);
+  });
+  app.patch('/api/timeline/:id', async (c) => c.json({ entry: updateTimelineEvent(db, c.req.param('id'), (await readBody(c)) as never) }));
+  app.post('/api/timeline/:id/move', async (c) => {
+    const b = await readBody(c);
+    if (b.direction !== 'earlier' && b.direction !== 'later') throw new ValidationError('"direction" must be "earlier" or "later".');
+    moveTimelineEvent(db, c.req.param('id'), b.direction);
+    return c.json({ ok: true });
+  });
+  app.delete('/api/timeline/:id', (c) => {
+    deleteTimelineEvent(db, c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // Exports
+  app.get('/api/projects/:id/briefing/:nodeId', (c) => c.json({ markdown: buildBriefing(db, c.req.param('id'), c.req.param('nodeId')) }));
+  app.get('/api/projects/:id/export', (c) => {
+    const files = buildExport(db, c.req.param('id'));
+    return c.json({ outputDir: options.outputDir ?? null, files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.content) })) });
+  });
+  app.post('/api/projects/:id/export', (c) => {
+    if (!options.outputDir) throw new ValidationError('No output folder is configured.');
+    const result = writeExport(buildExport(db, c.req.param('id')), options.outputDir);
+    return c.json({ outputDir: options.outputDir, ...result });
+  });
 }

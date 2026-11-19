@@ -6,7 +6,7 @@ import { computeSpans, type AttentionItem } from './continuity';
 import type { Db } from './db';
 import { NotFoundError } from './errors';
 import { getPlanner } from './planner';
-import { beats, cards, connectionBeats, connections, facts, nodes } from './schema';
+import { beats, cards, connectionBeats, connections, facts, nodes, suspicion, type SuspicionLevel } from './schema';
 
 export interface TimelineBeat {
   beat: Beat;
@@ -19,6 +19,8 @@ export interface CardDetail {
   beats: TimelineBeat[];
   facts: { fact: Fact; beats: TimelineBeat[] }[];
   connections: { connection: Connection; otherCardId: string; otherName: string; direction: 'out' | 'in'; revealedAt: string | null; revealedAtTitle: string | null }[];
+  /** Hand-set suspicion, in story order. */
+  suspicion: { nodeId: string; nodeTitle: string; level: SuspicionLevel; note: string | null }[];
   attention: AttentionItem[];
 }
 
@@ -52,6 +54,7 @@ export function getCardDetail(db: Db, cardId: string): CardDetail {
       const reveal = reveals.filter((r) => r.connectionId === connection.id).sort((a, b) => (spans.get(a.nodeId)?.start ?? 0) - (spans.get(b.nodeId)?.start ?? 0))[0];
       return { connection, otherCardId, otherName: names.get(otherCardId) ?? '', direction: out ? ('out' as const) : ('in' as const), revealedAt: reveal?.nodeId ?? null, revealedAtTitle: reveal ? title(reveal.nodeId) : null };
     }),
+    suspicion: db.select().from(suspicion).where(eq(suspicion.cardId, cardId)).all().sort((a, b) => (spans.get(a.nodeId)?.start ?? 0) - (spans.get(b.nodeId)?.start ?? 0)).map((s) => ({ nodeId: s.nodeId, nodeTitle: title(s.nodeId), level: s.level, note: s.note })),
     attention: planner.attention.filter((a) => (a.targetType === 'card' && a.targetId === cardId) || (a.targetType === 'fact' && factIds.has(a.targetId))),
   };
 }

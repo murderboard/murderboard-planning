@@ -6,13 +6,19 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Status
 
-Milestone 1 (structure view and beat planner): add acts and chapters, add cards and facts, place beats (introduce, plant, surface, reframe, resolve, retire) on acts or chapters, and drag a beat to another chapter (or use "Move to" in the beat editor). A "Needs attention" list flags beats that now look out of order after a move. Moving a drafted beat warns; moving or deleting a published beat asks first.
+Milestones 0 to 4 are in place on `feature/mvp`:
 
-Milestone 2 (board with per-chapter layouts): a Board tab with a chapter scrubber. The board shows the cards the reader has met by the end of the chosen chapter (from introduce and retire beats; a retired card either leaves or stays marked resolved, your choice per beat). Drag cards to pin them for that chapter; later chapters follow the pin until they have their own, and the overview has its own layout. Drag from a card's right dot to another card to connect them, choose the chapter where the link is revealed, and tag it with a type, label and whether the reader should infer it. New cards are placed next to the cards they connect to until you pin them.
+- structure (acts, chapters, scenes) and the beat planner, with a needs-attention list
+- the board, with hand-pinned layouts per chapter
+- "known at chapter" for the reader and the protagonist, and a card drawer
+- suspicion levels (set by hand per chapter), a timeline of what really happened, and the export:
+  `project.json`, a bible page per card, a briefing per chapter, the timeline and an answer key
 
-Milestone 3 (known at chapter and card drawer): a "Known at chapter" tab shows what the reader (or the protagonist, via a toggle) has learned by the end of a chapter, grouped by card, with a "changed in this chapter" list. A fact shows its surface text until a reframe or resolve beat reveals more, and the view never includes true readings that no beat has revealed, fact tags or private notes. Click any card name (planner, board or known view) to open the card drawer: edit the card and its private notes, edit each fact's surface and true readings, see the card's beat timeline, connections and warnings.
+### Export
 
-Not built yet: story bible and chapter briefing export (M4), suspicion levels (set per chapter; arrives with the briefing).
+The **Export** tab previews any chapter briefing and writes the generated files to `output/` (override with `MURDERBOARD_OUTPUT`). A manifest, `.murderboard-export.json`, records what was generated, so regenerating removes only files the tool made earlier. Briefings, card pages and the answer key are for the author and include true readings and private notes; keep `output/` out of anything you share.
+
+There is no "culprit" field yet, so the answer key lists every fact whose true reading differs from what the reader sees, plus private notes.
 
 ## Setup
 

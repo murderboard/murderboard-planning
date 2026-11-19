@@ -1,4 +1,5 @@
 import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
+import type { SuspicionLevel, TimelineEntry } from '@murderboard/core';
 import type { Audience, BoardData, CardDetail, KnownData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
 
 /** An error from the API. `code` is "confirmation_required" when a published beat is involved. */
@@ -72,4 +73,19 @@ export const api = {
   known: (projectId: string, scope: string | null, audience: Audience) =>
     request<KnownData>(`/api/projects/${projectId}/known?scope=${scope ?? 'overview'}&audience=${audience}`),
   cardDetail: (cardId: string) => request<CardDetail>(`/api/cards/${cardId}/detail`),
+
+  setSuspicion: (cardId: string, input: { nodeId: string; level: SuspicionLevel; note?: string }) => send('PUT', `/api/cards/${cardId}/suspicion`, input),
+  clearSuspicion: (cardId: string, nodeId: string) => send('DELETE', `/api/cards/${cardId}/suspicion/${nodeId}`),
+
+  timeline: (projectId: string) => request<{ events: TimelineEntry[] }>(`/api/projects/${projectId}/timeline`).then((r) => r.events),
+  addTimelineEvent: (projectId: string, input: { whenLabel: string; publicVersion?: string; trueVersion?: string; cardIds?: string[] }) =>
+    send('POST', `/api/projects/${projectId}/timeline`, input),
+  updateTimelineEvent: (id: string, patch: { whenLabel?: string; publicVersion?: string | null; trueVersion?: string | null; cardIds?: string[] }) =>
+    send('PATCH', `/api/timeline/${id}`, patch),
+  moveTimelineEvent: (id: string, direction: 'earlier' | 'later') => send('POST', `/api/timeline/${id}/move`, { direction }),
+  deleteTimelineEvent: (id: string) => send('DELETE', `/api/timeline/${id}`),
+
+  briefing: (projectId: string, nodeId: string) => request<{ markdown: string }>(`/api/projects/${projectId}/briefing/${nodeId}`).then((r) => r.markdown),
+  exportPreview: (projectId: string) => request<{ outputDir: string | null; files: { path: string; bytes: number }[] }>(`/api/projects/${projectId}/export`),
+  writeExport: (projectId: string) => send<{ outputDir: string; written: string[]; unchanged: string[]; removed: string[] }>('POST', `/api/projects/${projectId}/export`),
 };
