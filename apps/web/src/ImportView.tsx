@@ -201,6 +201,19 @@ function ReviewCard({ row, onChange }: { row: Row; onChange: (fn: (r: Row) => Ro
         Private notes
         <textarea value={card.privateNotes ?? ''} rows={2} aria-label={`Private notes for ${card.name}`} onChange={(e) => setCard({ privateNotes: e.target.value || null })} />
       </label>
+      {card.sections.length > 0 && <p className="muted small">Reference notes (kept for you, never shown to readers)</p>}
+      {card.sections.map((s, i) => (
+        <div key={`s${i}`} className="section-box">
+          <div className="inline-form">
+            <input value={s.title} aria-label={`Section ${i + 1} title of ${card.name}`} onChange={(e) => setCard({ sections: card.sections.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
+            <button type="button" className="icon" aria-label={`Remove section ${i + 1} of ${card.name}`} onClick={() => setCard({ sections: card.sections.filter((_, j) => j !== i) })}>
+              ✕
+            </button>
+          </div>
+          <textarea value={s.body} rows={Math.min(8, Math.max(2, Math.ceil(s.body.length / 110)))} aria-label={`Section ${i + 1} text of ${card.name}`} onChange={(e) => setCard({ sections: card.sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)) })} />
+        </div>
+      ))}
+      {card.facts.length > 0 && <p className="muted small">Tracked facts (things the story reveals or withholds)</p>}
       {card.facts.map((f, i) => (
         <div key={i} className="placement-row">
           <input value={f.surfaceText} aria-label={`Fact ${i + 1} of ${card.name}: what the reader sees`} onChange={(e) => setFact(i, { surfaceText: e.target.value })} />

@@ -3,7 +3,7 @@ import type { CardDetail, CardType, CanonStatus, FactTag, TimelineBeat } from '@
 import { withConfirm } from './actions';
 import { api } from './api';
 import { Placement, type NodeOption, type PlacementHandlers } from './Placement';
-import { CANON_STATUSES, CARD_TYPES, FACT_TAGS, KIND_LABEL, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
+import { SECTION_TITLES, CANON_STATUSES, CARD_TYPES, FACT_TAGS, KIND_LABEL, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
 
 
 
@@ -61,8 +61,11 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
         <>
           <CardForm key={JSON.stringify(detail.card)} detail={detail} onSave={(patch) => void act(() => api.updateCard(cardId, patch))} />
 
+          <SectionsEditor key={JSON.stringify(detail.card.sections)} sections={detail.card.sections} onSave={(sections) => void act(() => api.updateCard(cardId, { sections }))} />
+
           <section aria-label="Facts">
             <h3>Facts</h3>
+            <p className="muted small">Specific things the story reveals, withholds or twists. Put general background in the reference notes above.</p>
             {detail.facts.length === 0 && <p className="muted">No facts yet.</p>}
             {detail.facts.map(({ fact, beats }) => (
               <div key={fact.id} className="fact-box">
@@ -332,6 +335,45 @@ function SuspicionSection({
           <button type="submit">Set</button>
         </form>
       )}
+    </section>
+  );
+}
+
+function SectionsEditor({ sections, onSave }: { sections: { title: string; body: string }[]; onSave: (s: { title: string; body: string }[]) => void }) {
+  const [rows, setRows] = useState(sections);
+  const dirty = JSON.stringify(rows) !== JSON.stringify(sections);
+  const set = (i: number, p: Partial<{ title: string; body: string }>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  return (
+    <section aria-label="Reference notes">
+      <h3>Reference notes</h3>
+      <p className="muted small">Background, family history, appearance and other write-ups for you. They go in the bible and never reach readers.</p>
+      <datalist id="section-titles">
+        {SECTION_TITLES.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
+      {rows.map((r, i) => (
+        <div key={i} className="section-box">
+          <div className="inline-form">
+            <input list="section-titles" value={r.title} placeholder="Title" aria-label={`Section ${i + 1} title`} onChange={(e) => set(i, { title: e.target.value })} />
+            <button type="button" className="icon" aria-label={`Move section ${i + 1} up`} disabled={i === 0} onClick={() => setRows(rows.map((x, j) => (j === i - 1 ? rows[i]! : j === i ? rows[i - 1]! : x)))}>
+              ↑
+            </button>
+            <button type="button" className="icon" aria-label={`Remove section ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+              ✕
+            </button>
+          </div>
+          <textarea value={r.body} rows={Math.min(14, Math.max(4, r.body.split('\n').length + 1))} aria-label={`Section ${i + 1} text`} onChange={(e) => set(i, { body: e.target.value })} />
+        </div>
+      ))}
+      <div className="actions">
+        <button type="button" onClick={() => setRows([...rows, { title: '', body: '' }])}>
+          Add section
+        </button>
+        <button type="button" disabled={!dirty} onClick={() => onSave(rows)}>
+          Save notes
+        </button>
+      </div>
     </section>
   );
 }

@@ -5,11 +5,11 @@
  * create, merge or skip for each card. Proposals are cleaned here so a bad parse can't write junk.
  */
 import { asc, eq } from 'drizzle-orm';
-import { createCard, createFact, updateCard, type Card } from './cards';
+import { cleanSections, createCard, createFact, updateCard, type Card } from './cards';
 import { logChange } from './changelog';
 import type { Db } from './db';
 import { NotFoundError } from './errors';
-import { CARD_TYPES, FACT_TAGS, cards, facts, projects, type CardType, type FactTag } from './schema';
+import { CARD_TYPES, FACT_TAGS, cards, facts, projects, type CardSection, type CardType, type FactTag } from './schema';
 
 export interface ProposedFact {
   surfaceText: string;
@@ -22,6 +22,9 @@ export interface ProposedCard {
   name: string;
   aliases: string[];
   privateNotes: string | null;
+  /** Background, family history and other reference write-ups. Author-only text, not tracked reveals. */
+  sections: CardSection[];
+  /** Discrete, reveal-relevant pieces of information (clues, claims, alibis, secrets). */
   facts: ProposedFact[];
 }
 
@@ -53,6 +56,17 @@ const text = (v: unknown, max: number): string | null => {
   return t ? t.slice(0, max) : null;
 };
 const key = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Add sections to an existing list: a section with the same title gets the new text appended (unless already there). */
+export function mergeSections(existing: CardSection[], incoming: CardSection[]): CardSection[] {
+  const out = existing.map((s) => ({ ...s }));
+  for (const s of incoming) {
+    const hit = out.find((x) => key(x.title) === key(s.title));
+    if (!hit) out.push({ ...s });
+    else if (!hit.body.includes(s.body)) hit.body = `${hit.body}\n\n${s.body}`;
+  }
+  return out;
+}
 
 /**
  * Clean whatever a parser returned into proposed cards. Accepts both camelCase and snake_case keys,
@@ -91,7 +105,13 @@ export function normalizeProposal(raw: unknown): ProposedCard[] {
       if (proposedFacts.length >= MAX_FACTS) break;
     }
 
-    out.push({ type, name, aliases, privateNotes: text(e.privateNotes ?? e.private_notes, MAX_TEXT * 2), facts: proposedFacts });
+    let sections: CardSection[] = [];
+    try {
+      sections = mergeSections([], cleanSections(Array.isArray(e.sections) ? e.sections : []));
+    } catch {
+      sections = [];
+    }
+    out.push({ type, name, aliases, privateNotes: text(e.privateNotes ?? e.private_notes, MAX_TEXT * 2), sections, facts: proposedFacts });
   }
   return out;
 }
@@ -133,11 +153,11 @@ export function applyImport(db: Db, projectId: string, rawItems: ImportItem[]): 
           cleaned.privateNotes && !(card.privateNotes ?? '').includes(cleaned.privateNotes)
             ? [card.privateNotes, cleaned.privateNotes].filter(Boolean).join('\n\n')
             : card.privateNotes;
-        updateCard(tx, card.id, { aliases, privateNotes: notes });
+        updateCard(tx, card.id, { aliases, privateNotes: notes, sections: mergeSections(card.sections, cleaned.sections) });
         result.merged++;
       } else {
         card = createCard(tx, { projectId, type: cleaned.type, name: cleaned.name });
-        updateCard(tx, card.id, { aliases: cleaned.aliases, privateNotes: cleaned.privateNotes });
+        updateCard(tx, card.id, { aliases: cleaned.aliases, privateNotes: cleaned.privateNotes, sections: cleaned.sections });
         result.created++;
       }
 

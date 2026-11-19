@@ -224,6 +224,7 @@ export function cardMarkdown(d: CardDetail): string {
   const c = d.card;
   const out = [`# ${c.name}`, '', GENERATED, '', `${c.type} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
   if (c.privateNotes) out.push('## Private notes', '', c.privateNotes.trim(), '');
+  for (const s of c.sections) out.push(`## ${s.title}`, '', s.body.trim(), '');
   out.push('## Facts', '');
   if (d.facts.length === 0) out.push('_None yet._', '');
   d.facts.forEach(({ fact, beats }, i) => {

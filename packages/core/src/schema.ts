@@ -152,6 +152,12 @@ export const nodes = sqliteTable(
 );
 
 /** Anything that can sit on the board. */
+/** A titled block of author-only reference text on a card, e.g. "Family history" or "Background". */
+export interface CardSection {
+  title: string;
+  body: string;
+}
+
 export const cards = sqliteTable(
   'cards',
   {
@@ -165,6 +171,8 @@ export const cards = sqliteTable(
     aliases: text('aliases', { mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Private: never included in reader-facing output. */
     privateNotes: text('private_notes'),
+    /** Private: longer reference write-ups (background, family, appearance). Never part of reader-facing output. */
+    sections: text('sections', { mode: 'json' }).$type<CardSection[]>().notNull().default([]),
     image: text('image'),
     canonStatus: text('canon_status', { enum: CANON_STATUSES }).notNull().default('current'),
     createdAt: createdAt(),

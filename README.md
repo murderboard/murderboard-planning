@@ -34,7 +34,7 @@ npm run dev
 
 `.env` is gitignored. You can also pass it inline: `ANTHROPIC_API_KEY=sk-... npm run dev`.
 
-`MURDERBOARD_IMPORT_MODEL` overrides the model (default `claude-sonnet-5-5`). Limits: 40 notes per run, 60,000 characters each. Cards only for now: it does not place beats, chapters or connections.
+`MURDERBOARD_IMPORT_MODEL` overrides the model (default `claude-sonnet-5-5`). Limits: 40 notes per run, 60,000 characters each. Descriptive material (background, family history, appearance) becomes titled reference notes on the card, and only discrete clues, claims, alibis and secrets become tracked facts. Cards only for now: it does not place beats, chapters or connections.
 
 ### Interactive board
 

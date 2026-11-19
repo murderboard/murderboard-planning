@@ -18,6 +18,7 @@ describe('normalizeProposal', () => {
         name: '  Theo Thomas ',
         aliases: ['the student', 'THEO THOMAS', '', 'the student'],
         private_notes: ' Hiding a debt ',
+        sections: [{ title: ' Family history ', body: ' Old Philadelphia family. ' }, { title: 'Family HISTORY', body: 'Married into the Biddles.' }, { title: 'Empty', body: '  ' }, { body: 'Untitled text' }],
         facts: [
           { surface_text: 'Lied about his alibi', true_text: 'He was at the pawn shop', tag: 'red_herring' },
           { surface_text: 'lied about his alibi' },
@@ -36,12 +37,16 @@ describe('normalizeProposal', () => {
         name: 'Theo Thomas',
         aliases: ['the student'],
         privateNotes: 'Hiding a debt',
+        sections: [
+          { title: 'Family history', body: 'Old Philadelphia family.\n\nMarried into the Biddles.' },
+          { title: 'Notes', body: 'Untitled text' },
+        ],
         facts: [
           { surfaceText: 'Lied about his alibi', trueText: 'He was at the pawn shop', tag: 'red_herring' },
           { surfaceText: 'Same text', trueText: null, tag: 'true' },
         ],
       },
-      { type: 'other', name: 'Mystery thing', aliases: [], privateNotes: null, facts: [] },
+      { type: 'other', name: 'Mystery thing', aliases: [], privateNotes: null, sections: [], facts: [] },
     ]);
   });
 
@@ -56,15 +61,15 @@ describe('findMatches', () => {
     const existing = createCard(db(), { projectId: f.projectId, type: 'suspect', name: 'Zoë Ames' });
     updateCard(db(), existing.id, { aliases: ['Ms. A'] });
     const matches = findMatches(db(), f.projectId, [
-      { type: 'suspect', name: 'zoe ames', aliases: [], privateNotes: null, facts: [] },
-      { type: 'suspect', name: 'Someone', aliases: ['ms. a'], privateNotes: null, facts: [] },
-      { type: 'suspect', name: 'Nobody', aliases: [], privateNotes: null, facts: [] },
+      { type: 'suspect', name: 'zoe ames', aliases: [], privateNotes: null, sections: [], facts: [] },
+      { type: 'suspect', name: 'Someone', aliases: ['ms. a'], privateNotes: null, sections: [], facts: [] },
+      { type: 'suspect', name: 'Nobody', aliases: [], privateNotes: null, sections: [], facts: [] },
     ]);
     expect(matches.map((m) => m?.id ?? null)).toEqual([existing.id, existing.id, null]);
   });
 });
 
-const item = (over: Partial<ImportItem> = {}): ImportItem => ({ action: 'create', type: 'suspect', name: 'Theo', aliases: [], privateNotes: null, facts: [], ...over });
+const item = (over: Partial<ImportItem> = {}): ImportItem => ({ action: 'create', type: 'suspect', name: 'Theo', aliases: [], privateNotes: null, sections: [], facts: [], ...over });
 
 describe('applyImport', () => {
   it('creates cards with aliases, private notes and facts', () => {
@@ -105,6 +110,20 @@ describe('applyImport', () => {
     expect(() => applyImport(db(), f.projectId, [item({ name: 'A' }), item({ action: 'merge', mergeIntoId: 'nope', name: 'B' })])).toThrow(NotFoundError);
     expect(cards()).toHaveLength(0);
     expect(() => applyImport(db(), 'nope', [])).toThrow(NotFoundError);
+  });
+
+  it('stores sections on create, and merges them by title on merge', () => {
+    applyImport(db(), f.projectId, [item({ name: 'Margaret', sections: [{ title: 'Background', body: 'Old family.' }] })]);
+    const [c] = cards();
+    expect(c!.card.sections).toEqual([{ title: 'Background', body: 'Old family.' }]);
+    applyImport(db(), f.projectId, [
+      item({ action: 'merge', mergeIntoId: c!.card.id, name: 'Margaret', sections: [{ title: 'background', body: 'Lives near the square.' }, { title: 'Appearance', body: 'Tall.' }] }),
+      item({ action: 'merge', mergeIntoId: c!.card.id, name: 'Margaret', sections: [{ title: 'Background', body: 'Old family.' }] }),
+    ]);
+    expect(cards()[0]!.card.sections).toEqual([
+      { title: 'Background', body: 'Old family.\n\nLives near the square.' },
+      { title: 'Appearance', body: 'Tall.' },
+    ]);
   });
 
   it('cleans items again, so a hand-edited blank name is skipped', () => {

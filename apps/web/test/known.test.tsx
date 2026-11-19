@@ -243,3 +243,25 @@ describe('card drawer placement', () => {
   });
 });
 
+
+describe('card drawer reference notes', () => {
+  it('adds, edits and removes sections, saved with Save notes', async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
+    const drawer = await screen.findByLabelText('Card drawer');
+    const notes = await within(drawer).findByRole('region', { name: 'Reference notes' });
+    const save = within(notes).getByRole('button', { name: 'Save notes' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await userEvent.click(within(notes).getByRole('button', { name: 'Add section' }));
+    await userEvent.type(within(notes).getByLabelText('Section 1 title'), 'Family history');
+    await userEvent.type(within(notes).getByLabelText('Section 1 text'), 'An old Philadelphia family.');
+    await userEvent.click(within(notes).getByRole('button', { name: 'Save notes' }));
+    const read = () => (opened.sqlite.prepare('SELECT sections FROM cards WHERE id = ?').get(noteId) as { sections: string }).sections;
+    await waitFor(() => expect(JSON.parse(read())).toEqual([{ title: 'Family history', body: 'An old Philadelphia family.' }]));
+
+    const again = await within(drawer).findByRole('region', { name: 'Reference notes' });
+    await userEvent.click(within(again).getByRole('button', { name: 'Remove section 1' }));
+    await userEvent.click(within(again).getByRole('button', { name: 'Save notes' }));
+    await waitFor(() => expect(JSON.parse(read())).toEqual([]));
+  });
+});

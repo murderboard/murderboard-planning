@@ -210,3 +210,18 @@ describe('writeExport', () => {
     expect(() => writeExport([{ path: '/etc/evil.md', content: 'x' }], dir())).toThrow(ValidationError);
   });
 });
+
+describe('card sections', () => {
+  it('are validated, cleaned and appear on the card page but not in the answer key', () => {
+    const { theo } = story();
+    updateCard(db(), theo.id, { sections: [{ title: ' Family history ', body: ' Old money. ' }, { title: '', body: 'Loose text' }, { title: 'Empty', body: '   ' }] });
+    expect(() => updateCard(db(), theo.id, { sections: 'nope' as never })).toThrow(ValidationError);
+    expect(() => updateCard(db(), theo.id, { sections: Array.from({ length: 21 }, (_, i) => ({ title: `T${i}`, body: 'x' })) })).toThrow(ValidationError);
+    const files = buildExport(db(), f.projectId);
+    const page = files.find((x) => x.path === 'bible/characters/theo-thomas.md')!.content;
+    expect(page).toContain('## Family history\n\nOld money.');
+    expect(page).toContain('## Notes\n\nLoose text');
+    expect(page).not.toContain('## Empty');
+    expect(files.find((x) => x.path === 'bible/answer-key.md')!.content).not.toContain('Old money');
+  });
+});

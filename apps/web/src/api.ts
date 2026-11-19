@@ -108,6 +108,7 @@ export interface ImportedCard {
   name: string;
   aliases: string[];
   privateNotes: string | null;
+  sections: { title: string; body: string }[];
   facts: ImportedFact[];
 }
 export interface ImportParseResult {

@@ -10,7 +10,7 @@ import { App } from '../src/App';
 let opened: OpenedDb;
 let projectId: string;
 const parseNote: NoteParser = async (note) => [
-  { type: 'suspect', name: 'Theo Thomas', aliases: ['the student'], private_notes: 'Hiding a debt', facts: [{ surface_text: 'Lied about his alibi', true_text: 'Was at the pawn shop', tag: 'red_herring' }] },
+  { type: 'suspect', name: 'Theo Thomas', aliases: ['the student'], private_notes: 'Hiding a debt', sections: [{ title: 'Background', body: 'A graduate student from Ohio.' }], facts: [{ surface_text: 'Lied about his alibi', true_text: 'Was at the pawn shop', tag: 'red_herring' }] },
   { type: 'evidence', name: `Note from ${note.name}`, facts: [{ surface_text: 'Signed V. Reese' }] },
 ];
 
@@ -58,6 +58,9 @@ describe('import tab', () => {
     const note = within(review).getByRole('group', { name: 'Card: Note from theo.md' });
     expect((within(note).getByLabelText('Action for Note from theo.md') as HTMLSelectElement).value).toBe('create');
 
+    expect((within(theo).getByLabelText('Section 1 text of Theo Thomas') as HTMLTextAreaElement).value).toBe('A graduate student from Ohio.');
+    const body = within(theo).getByLabelText('Section 1 text of Theo Thomas');
+    await userEvent.type(body, ' Lives alone.');
     const fact = within(note).getByLabelText('Fact 1 of Note from theo.md: what the reader sees');
     await userEvent.clear(fact);
     await userEvent.type(fact, 'Signed V. Reese in green ink');
@@ -68,6 +71,7 @@ describe('import tab', () => {
     expect(planner.cards).toHaveLength(2);
     const merged = planner.cards.find((c) => c.card.name === 'Theo Thomas')!;
     expect(merged.card.aliases).toEqual(['the student']);
+    expect(merged.card.sections).toEqual([{ title: 'Background', body: 'A graduate student from Ohio. Lives alone.' }]);
     expect(merged.facts[0]).toMatchObject({ surfaceText: 'Lied about his alibi', trueText: 'Was at the pawn shop', tag: 'red_herring' });
     expect(planner.cards.find((c) => c.card.name === 'Note from theo.md')!.facts[0]!.surfaceText).toBe('Signed V. Reese in green ink');
   });

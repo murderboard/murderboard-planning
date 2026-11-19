@@ -33,3 +33,6 @@ export const NODE_STATUSES = ['planned', 'drafting', 'drafted', 'published'] as 
 /** What a kind is called in a dropdown. For a fact, "surface" is the moment the reader learns it, which is what "introduce" means for a card. */
 export const kindOptionLabel = (kind: BeatKind, forFact: boolean): string =>
   forFact && kind === 'surface' ? 'Introduce (reader learns it)' : forFact && kind === 'plant' ? 'Plant (in the prose, unnoticed)' : KIND_LABEL[kind];
+
+/** Suggested section titles; any title works. */
+export const SECTION_TITLES = ['Background', 'Family history', 'Occupation', 'Appearance', 'Personality', 'Relationships', 'Motive', 'Alibi', 'Secrets', 'Location details', 'Provenance'] as const;

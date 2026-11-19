@@ -34,7 +34,7 @@ function story() {
   const victim = createCard(db(), { projectId: f.projectId, type: 'victim', name: 'Della Ross' });
   const theo = createCard(db(), { projectId: f.projectId, type: 'suspect', name: 'Theo Thomas' });
   const note = createCard(db(), { projectId: f.projectId, type: 'evidence', name: 'Torn note' });
-  updateCard(db(), theo.id, { privateNotes: 'SECRET-DEBT' });
+  updateCard(db(), theo.id, { privateNotes: 'SECRET-DEBT', sections: [{ title: 'Background', body: 'SECRET-SECTION text' }] });
   const fact = createFact(db(), { cardId: note.id, surfaceText: 'Signed V. Reese', trueText: 'TRUE-VICTOR-JR', tag: 'misleading' });
   const secret = createFact(db(), { cardId: note.id, surfaceText: 'Never planted', trueText: 'HIDDEN-PLANT' });
   const b = (type: 'card' | 'fact', id: string, i: number, kind: 'introduce' | 'surface' | 'plant' | 'retire' | 'reframe', extra: Record<string, unknown> = {}) =>
@@ -61,7 +61,7 @@ describe('reader view', () => {
     expect(view.cards.find((c) => c.name === 'Theo Thomas')).toMatchObject({ x: 400, y: 120, suspicion: 'prime_suspect' });
     expect(view.connections).toEqual([]); // revealed in Ch 3
     const text = JSON.stringify(view);
-    for (const secret of ['TRUE-VICTOR-JR', 'HIDDEN-PLANT', 'SECRET-DEBT', 'Never planted', 'misleading', 'privateNotes', 'trueText']) expect(text).not.toContain(secret);
+    for (const secret of ['TRUE-VICTOR-JR', 'HIDDEN-PLANT', 'SECRET-DEBT', 'Never planted', 'misleading', 'privateNotes', 'trueText', 'SECRET-SECTION', 'sections']) expect(text).not.toContain(secret);
   });
 
   it('shows revealed connections and resolved cards later', () => {
