@@ -41,6 +41,8 @@ export const api = {
   addNode: (projectId: string, input: { parentId: string | null; kind: NodeKind; title: string }) =>
     send('POST', `/api/projects/${projectId}/nodes`, input),
   updateNode: (id: string, patch: NodePatch) => send('PATCH', `/api/nodes/${id}`, patch),
+  moveNode: (id: string, input: { parentId: string | null; beforeId?: string | null }, confirmPublished = false) =>
+    send('POST', `/api/nodes/${id}/move`, { ...input, confirmPublished }),
   reorderNode: (id: string, direction: 'earlier' | 'later') => send('POST', `/api/nodes/${id}/reorder`, { direction }),
   nodeDeletionImpact: (id: string) => request<{ impact: NodeDeletionImpact }>(`/api/nodes/${id}/deletion-impact`).then((r) => r.impact),
   deleteNode: (id: string, confirmPublished = false) => send('DELETE', `/api/nodes/${id}${confirmQuery(confirmPublished)}`),

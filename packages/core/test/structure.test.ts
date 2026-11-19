@@ -8,7 +8,9 @@ import {
   changelog,
   createBeat,
   createConnection,
+  buildBriefing,
   deleteNode,
+  moveNode,
   nodeDeletionImpact,
   publishChapter,
   setCardPosition,
@@ -165,5 +167,84 @@ describe('nodeDeletionImpact', () => {
     // the overview layout belongs to no chapter, so it is not counted
     expect(nodeDeletionImpact(db(), f.chapters[0]!.id)).toMatchObject({ kind: 'chapter', chapterBoards: 0, suspicionLevels: 0, publishedSnapshots: 0 });
     expect(() => nodeDeletionImpact(db(), 'missing')).toThrow(NotFoundError);
+  });
+});
+
+describe('moveNode', () => {
+  const order = (actId: string) => chapterTitles(actId);
+  const scene = (chapterId: string, title: string) => addNode(db(), { projectId: f.projectId, parentId: chapterId, kind: 'scene', title });
+
+  it('moves a chapter within its act, before a sibling or to the end', () => {
+    const [a, b, c] = f.chapters;
+    moveNode(db(), c!.id, { parentId: f.acts[0]!.id, beforeId: a!.id });
+    expect(order(f.acts[0]!.id)).toEqual(['Ch 3', 'Ch 1', 'Ch 2']);
+    moveNode(db(), c!.id, { parentId: f.acts[0]!.id });
+    expect(order(f.acts[0]!.id)).toEqual(['Ch 1', 'Ch 2', 'Ch 3']);
+    moveNode(db(), a!.id, { parentId: f.acts[0]!.id, beforeId: c!.id });
+    expect(order(f.acts[0]!.id)).toEqual(['Ch 2', 'Ch 1', 'Ch 3']);
+    expect(b).toBeTruthy();
+  });
+
+  it('moves a chapter into another act, taking its scenes and beats with it', () => {
+    const [ch1] = f.chapters;
+    const s = scene(ch1!.id, 'Opening');
+    const card = f.card('Note');
+    const beat = createBeat(db(), { targetType: 'card', targetId: card.id, nodeId: ch1!.id, kind: 'introduce' });
+    const sceneBeat = createBeat(db(), { targetType: 'card', targetId: card.id, nodeId: s.id, kind: 'plant' });
+    moveNode(db(), ch1!.id, { parentId: f.acts[1]!.id, beforeId: f.chapters[3]!.id });
+    expect(order(f.acts[0]!.id)).toEqual(['Ch 2', 'Ch 3']);
+    expect(order(f.acts[1]!.id)).toEqual(['Ch 1', 'Ch 4', 'Ch 5', 'Ch 6']);
+    const planner = getPlanner(db(), f.projectId);
+    expect(planner.beats.find((x) => x.id === beat.id)!.nodeId).toBe(ch1!.id);
+    expect(planner.beats.find((x) => x.id === sceneBeat.id)!.nodeId).toBe(s.id);
+    expect(planner.structure[1]!.children[0]!.children.map((x) => x.node.title)).toEqual(['Opening']);
+    expect(planner.columns.filter((c) => c.node.kind === 'chapter').map((c) => c.node.title)).toEqual(['Ch 2', 'Ch 3', 'Ch 1', 'Ch 4', 'Ch 5', 'Ch 6']);
+  });
+
+  it('moves acts and scenes, and does nothing when the place is the same', () => {
+    moveNode(db(), f.acts[1]!.id, { parentId: null, beforeId: f.acts[0]!.id });
+    expect(getPlanner(db(), f.projectId).structure.map((t) => t.node.title).slice(0, 2)).toEqual(['Act 2', 'Act 1']);
+
+    const s = scene(f.chapters[0]!.id, 'Opening');
+    moveNode(db(), s.id, { parentId: f.chapters[1]!.id });
+    const sceneParents = () => getPlanner(db(), f.projectId).structure.flatMap((a) => a.children).filter((c) => c.children.some((x) => x.node.id === s.id)).map((c) => c.node.title);
+    expect(sceneParents()).toEqual(['Ch 2']);
+    const logged = () => db().select().from(changelog).all().filter((r) => (r.change as { op?: string }).op === 'move').length;
+    const before = logged();
+    moveNode(db(), s.id, { parentId: f.chapters[1]!.id });
+    expect(logged()).toBe(before);
+  });
+
+  it('only allows the right kind of parent and a real neighbour', () => {
+    const s = scene(f.chapters[0]!.id, 'Opening');
+    expect(() => moveNode(db(), f.acts[0]!.id, { parentId: f.acts[1]!.id })).toThrow(ValidationError);
+    expect(() => moveNode(db(), f.chapters[0]!.id, { parentId: f.chapters[1]!.id })).toThrow(ValidationError);
+    expect(() => moveNode(db(), f.chapters[0]!.id, { parentId: null })).toThrow(ValidationError);
+    expect(() => moveNode(db(), s.id, { parentId: f.acts[0]!.id })).toThrow(ValidationError);
+    expect(() => moveNode(db(), f.chapters[0]!.id, { parentId: f.acts[1]!.id, beforeId: f.chapters[1]!.id })).toThrow(ValidationError);
+    expect(() => moveNode(db(), 'missing', { parentId: null })).toThrow(NotFoundError);
+  });
+
+  it('asks before reordering something readers have already seen', () => {
+    const card = f.card('Note');
+    const b = createBeat(db(), { targetType: 'card', targetId: card.id, nodeId: f.chapters[0]!.id, kind: 'introduce' });
+    updateBeat(db(), b.id, { status: 'published' }, { confirmPublished: true });
+    expect(() => moveNode(db(), f.chapters[0]!.id, { parentId: f.acts[1]!.id })).toThrow(ConfirmationRequiredError);
+    expect(order(f.acts[0]!.id)).toEqual(['Ch 1', 'Ch 2', 'Ch 3']);
+    moveNode(db(), f.chapters[0]!.id, { parentId: f.acts[1]!.id, confirmPublished: true });
+    expect(order(f.acts[1]!.id)).toContain('Ch 1');
+  });
+});
+
+describe('node details (meta)', () => {
+  it('are trimmed, validated and shown in the chapter briefing', () => {
+    const ch = f.chapters[0]!;
+    updateNode(db(), ch.id, { meta: [{ label: ' POV ', value: ' Della ' }, { label: '', value: 'no label' }, { label: 'Empty', value: '  ' }] });
+    expect(getPlanner(db(), f.projectId).columns.find((c) => c.node.id === ch.id)!.node.meta).toEqual([{ label: 'POV', value: 'Della' }]);
+    expect(() => updateNode(db(), ch.id, { meta: 'nope' as never })).toThrow(ValidationError);
+    expect(() => updateNode(db(), ch.id, { meta: Array.from({ length: 21 }, (_, i) => ({ label: `L${i}`, value: 'x' })) })).toThrow(ValidationError);
+    expect(buildBriefing(db(), f.projectId, ch.id)).toContain('**POV:** Della');
+    updateNode(db(), f.acts[0]!.id, { meta: [{ label: 'Setting', value: 'Rittenhouse' }], track: 'murder', wordTarget: 30000 });
+    expect(getPlanner(db(), f.projectId).structure[0]!.node).toMatchObject({ track: 'murder', wordTarget: 30000, meta: [{ label: 'Setting', value: 'Rittenhouse' }] });
   });
 });

@@ -44,6 +44,7 @@ import {
   nodeDeletionImpact,
   getPlanner,
   moveBeat,
+  moveNode,
   reorderNode,
   updateBeat,
   updateCard,
@@ -104,6 +105,12 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     return c.json({ node }, 201);
   });
   app.patch('/api/nodes/:id', async (c) => c.json({ node: updateNode(db, c.req.param('id'), (await readBody(c)) as never) }));
+  app.post('/api/nodes/:id/move', async (c) => {
+    const b = await readBody(c);
+    if (b.parentId !== null && typeof b.parentId !== 'string') throw new ValidationError('"parentId" must be an id, or null for an act.');
+    if (b.beforeId !== undefined && b.beforeId !== null && typeof b.beforeId !== 'string') throw new ValidationError('"beforeId" must be an id or null.');
+    return c.json({ node: moveNode(db, c.req.param('id'), { parentId: b.parentId, beforeId: (b.beforeId as string | null | undefined) ?? null, confirmPublished: confirmed(c, b) }) });
+  });
   app.post('/api/nodes/:id/reorder', async (c) => {
     const b = await readBody(c);
     if (b.direction !== 'earlier' && b.direction !== 'later') throw new ValidationError('"direction" must be "earlier" or "later".');

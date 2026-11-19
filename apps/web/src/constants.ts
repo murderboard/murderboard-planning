@@ -46,3 +46,6 @@ export const kindOptionLabel = (kind: BeatKind, forFact: boolean): string =>
 
 /** Suggested section titles; any title works. */
 export const SECTION_TITLES = ['Background', 'Family history', 'Occupation', 'Appearance', 'Personality', 'Relationships', 'Motive', 'Alibi', 'Secrets', 'Location details', 'Provenance'] as const;
+
+/** Suggested labels for the free-form details on an act, chapter or scene; any label works. */
+export const NODE_META_LABELS = ['POV', 'Setting', 'Time of day', 'Weather', 'Characters present', 'Notes'] as const;

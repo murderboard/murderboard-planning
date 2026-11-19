@@ -143,6 +143,8 @@ export function buildBriefing(db: Db, projectId: string, chapterNodeId: string, 
     if (value) out.push(`**${label}:** ${quote(value)}`);
   }
   if (chapter.turn || chapter.hook || chapter.warmBeat || chapter.antagonistFelt) out.push('');
+  for (const m of chapter.meta) out.push(`**${m.label}:** ${quote(m.value)}`);
+  if (chapter.meta.length > 0) out.push('');
 
   out.push('## The reader knows going in', '');
   out.push(...knownSection(previous ? getKnown(db, projectId, previous.id, 'reader') : null, ctx, 'The reader'));

@@ -120,6 +120,12 @@ export const projects = sqliteTable('projects', {
 });
 
 /** The structure tree: act -> chapter -> optional scene. */
+/** A labelled detail on an act, chapter or scene, e.g. POV: Della. Author-only. */
+export interface NodeMetaField {
+  label: string;
+  value: string;
+}
+
 export const nodes = sqliteTable(
   'nodes',
   {
@@ -145,6 +151,8 @@ export const nodes = sqliteTable(
     hook: text('hook'),
     warmBeat: text('warm_beat'),
     antagonistFelt: text('antagonist_felt'),
+    /** Free-form labelled details (POV, setting, time of day...). */
+    meta: text('meta', { mode: 'json' }).$type<NodeMetaField[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

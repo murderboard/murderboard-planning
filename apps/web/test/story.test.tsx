@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { addNode, createBeat, createCard, createProject, openDb, type OpenedDb, type StructureNode } from '@murderboard/core';
+import { eq } from 'drizzle-orm';
+import { addNode, createBeat, createCard, createProject, nodes, openDb, type OpenedDb, type StructureNode } from '@murderboard/core';
 import { createApp } from '../../api/src/app';
 import { App } from '../src/App';
 
@@ -108,5 +109,101 @@ describe('story editor', () => {
     const form = await screen.findByRole('form', { name: 'Details for Ch 1' });
     await userEvent.type(within(form).getByLabelText('Word target'), 'lots');
     expect((within(form).getByRole('button', { name: 'Save chapter' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('story editor: moving and details', () => {
+  const dataTransfer = () => ({ setData: vi.fn(), effectAllowed: '' });
+  const rowOf = (title: string) => within(screen.getByLabelText('Story editor')).getByText(title, { selector: 'strong' }).closest('.story-row') as HTMLElement;
+  const parentOf = (id: string) => opened.db.query.nodes.findFirst({ where: (n, { eq }) => eq(n.id, id) }).sync()!.parentId;
+  const childTitles = (actId: string) => opened.db.query.nodes.findMany({ where: (n, { eq }) => eq(n.parentId, actId) }).sync().sort((a, b) => a.position - b.position).map((n) => n.title);
+
+  it('drags a chapter into another act', async () => {
+    await openStory();
+    expect(screen.queryByRole('listitem', { name: /^Move Ch 1 / })).toBeNull(); // no drop slots until a drag starts
+    const dt = dataTransfer();
+    fireEvent.dragStart(rowOf('Ch 1'), { dataTransfer: dt });
+    const slot = await screen.findByRole('listitem', { name: 'Move Ch 1 to the end of Act 1' });
+    expect(screen.queryByRole('listitem', { name: 'Move Ch 1 before Ch 2' })).toBeNull(); // that is where it already is
+    fireEvent.dragOver(slot, { dataTransfer: dt });
+    fireEvent.drop(slot, { dataTransfer: dt });
+    await waitFor(() => expect(parentOf(ch[0]!.id)).toBe(acts[0]!.id));
+    expect(childTitles(acts[1]!.id)).toEqual(['Ch 2']);
+    // the beat placed in the chapter went with it
+    expect(opened.db.query.beats.findMany().sync().find((b) => b.nodeId === ch[0]!.id)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: /^Move Ch 1 / })).toBeNull());
+  });
+
+  it('drags a chapter before a sibling, and an act before another act', async () => {
+    await openStory();
+    fireEvent.dragStart(rowOf('Ch 2'), { dataTransfer: dataTransfer() });
+    fireEvent.drop(await screen.findByRole('listitem', { name: 'Move Ch 2 before Ch 1' }));
+    await waitFor(() => expect(childTitles(acts[1]!.id)).toEqual(['Ch 2', 'Ch 1']));
+
+    fireEvent.dragStart(rowOf('Act 3'), { dataTransfer: dataTransfer() });
+    fireEvent.drop(await screen.findByRole('listitem', { name: 'Move Act 3 before Act 1' }));
+    await waitFor(() => expect(actTitles()).toEqual(['Act 3', 'Act 1', 'Act 2']));
+  });
+
+  it('only offers drop slots where the kind fits', async () => {
+    await openStory();
+    fireEvent.dragStart(rowOf('Act 1'), { dataTransfer: dataTransfer() });
+    await screen.findByRole('listitem', { name: 'Move Act 1 to the end of the story' });
+    expect(screen.queryByRole('listitem', { name: /^Move Act 1 (before Ch|to the end of Act)/ })).toBeNull();
+    fireEvent.dragEnd(rowOf('Act 1'));
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: /^Move Act 1 / })).toBeNull());
+  });
+
+  it('moves without dragging, with the Move form', async () => {
+    await openStory();
+    await userEvent.click(screen.getByRole('button', { name: 'Move Ch 1 elsewhere' }));
+    const form = await screen.findByRole('form', { name: 'Move Ch 1' });
+    await userEvent.selectOptions(within(form).getByLabelText('Act'), acts[0]!.id);
+    await userEvent.click(within(form).getByRole('button', { name: 'Move chapter' }));
+    await waitFor(() => expect(parentOf(ch[0]!.id)).toBe(acts[0]!.id));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Move Ch 2 elsewhere' }));
+    const second = await screen.findByRole('form', { name: 'Move Ch 2' });
+    await userEvent.selectOptions(within(second).getByLabelText('Act'), acts[0]!.id);
+    await userEvent.selectOptions(within(second).getByLabelText('Position'), 'First');
+    await userEvent.click(within(second).getByRole('button', { name: 'Move chapter' }));
+    await waitFor(() => expect(childTitles(acts[0]!.id)).toEqual(['Ch 2', 'Ch 1']));
+  });
+
+  it('asks before moving a published chapter, and leaves it if declined', async () => {
+    opened.db.update(nodes).set({ status: 'published' }).where(eq(nodes.id, ch[0]!.id)).run();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openStory();
+    await userEvent.click(screen.getByRole('button', { name: 'Move Ch 1 elsewhere' }));
+    const form = await screen.findByRole('form', { name: 'Move Ch 1' });
+    await userEvent.selectOptions(within(form).getByLabelText('Act'), acts[0]!.id);
+    await userEvent.click(within(form).getByRole('button', { name: 'Move chapter' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(String(confirm.mock.calls[0]![0])).toMatch(/already been published/);
+    expect(parentOf(ch[0]!.id)).toBe(acts[1]!.id);
+  });
+
+  it('adds free-form details to an act, a chapter and a scene, and shows them under the row', async () => {
+    await openStory();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Act 2' }));
+    const form = await screen.findByRole('form', { name: 'Details for Act 2' });
+    await userEvent.type(within(form).getByLabelText('Track'), 'murder');
+    await userEvent.click(within(form).getByRole('button', { name: 'Add detail' }));
+    await userEvent.type(within(form).getByLabelText('Detail 1 label'), 'Setting');
+    await userEvent.type(within(form).getByLabelText('Detail 1 value'), 'Rittenhouse Square');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save act' }));
+    await waitFor(() => expect(opened.db.query.nodes.findFirst({ where: (n, { eq: e }) => e(n.id, acts[1]!.id) }).sync()).toMatchObject({ track: 'murder', meta: [{ label: 'Setting', value: 'Rittenhouse Square' }] }));
+    expect(await screen.findByText(/track: murder · Setting: Rittenhouse Square/)).toBeTruthy();
+
+    await userEvent.click(screen.getAllByRole('button', { name: '+ scene' })[0]!);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Scene 1' }));
+    const sceneForm = await screen.findByRole('form', { name: 'Details for Scene 1' });
+    expect(within(sceneForm).queryByLabelText('Turn')).toBeNull(); // pacing check stays chapter-only
+    await userEvent.click(within(sceneForm).getByRole('button', { name: 'Add detail' }));
+    await userEvent.type(within(sceneForm).getByLabelText('Detail 1 label'), 'POV');
+    await userEvent.type(within(sceneForm).getByLabelText('Detail 1 value'), 'Della');
+    await userEvent.click(within(sceneForm).getByRole('button', { name: 'Remove detail 1' }));
+    await userEvent.click(within(sceneForm).getByRole('button', { name: 'Save scene' }));
+    await waitFor(() => expect(opened.db.query.nodes.findMany({ where: (n, { eq: e }) => e(n.kind, 'scene') }).sync()[0]!.meta).toEqual([]));
   });
 });

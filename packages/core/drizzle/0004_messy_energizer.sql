@@ -1,0 +1,1 @@
+ALTER TABLE `nodes` ADD `meta` text DEFAULT '[]' NOT NULL;

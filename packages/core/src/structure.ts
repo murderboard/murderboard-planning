@@ -4,7 +4,7 @@ import { logChange } from './changelog';
 import { ConfirmationRequiredError, NotFoundError, ValidationError, assertOneOf, requireText } from './errors';
 import { newId } from './ids';
 import { positionBetween } from './positions';
-import { NODE_KINDS, NODE_STATUSES, beats, connectionBeats, layouts, nodes, projects, snapshots, suspicion, type NodeKind, type NodeStatus } from './schema';
+import { NODE_KINDS, NODE_STATUSES, beats, type NodeMetaField, connectionBeats, layouts, nodes, projects, snapshots, suspicion, type NodeKind, type NodeStatus } from './schema';
 import type { StructureNode } from './projects';
 
 const PARENT_KIND: Record<NodeKind, NodeKind | null> = { act: null, chapter: 'act', scene: 'chapter' };
@@ -84,6 +84,19 @@ export interface NodePatch {
   hook?: string | null;
   warmBeat?: string | null;
   antagonistFelt?: string | null;
+  meta?: NodeMetaField[];
+}
+
+const MAX_META = 20;
+
+/** Trim labelled details, dropping any without a label or a value. */
+export function cleanMeta(input: unknown): NodeMetaField[] {
+  if (!Array.isArray(input) || input.some((m) => typeof m !== 'object' || m === null || typeof (m as NodeMetaField).label !== 'string' || typeof (m as NodeMetaField).value !== 'string')) {
+    throw new ValidationError('"meta" must be a list of { label, value } text.');
+  }
+  const out = (input as NodeMetaField[]).map((m) => ({ label: m.label.trim().slice(0, 60), value: m.value.replace(/\r\n/g, '\n').trim().slice(0, 2000) })).filter((m) => m.label && m.value);
+  if (out.length > MAX_META) throw new ValidationError(`An act, chapter or scene can have at most ${MAX_META} details.`);
+  return out;
 }
 
 export function updateNode(db: Db, id: string, patch: NodePatch): StructureNode {
@@ -100,6 +113,7 @@ export function updateNode(db: Db, id: string, patch: NodePatch): StructureNode 
     }
     set.wordTarget = patch.wordTarget;
   }
+  if (patch.meta !== undefined) set.meta = cleanMeta(patch.meta);
   for (const key of ['summary', 'track', 'storyDay', 'turn', 'hook', 'warmBeat', 'antagonistFelt'] as const) {
     const v = patch[key];
     if (v === undefined) continue;
@@ -112,6 +126,60 @@ export function updateNode(db: Db, id: string, patch: NodePatch): StructureNode 
     const updated = tx.update(nodes).set(set).where(eq(nodes.id, id)).returning().get();
     logChange(tx, { projectId: existing.projectId, entityType: 'node', entityId: id, change: { op: 'update', patch: set } });
     return updated;
+  });
+}
+
+export interface MoveNodeInput {
+  /** The new parent: null for an act, an act for a chapter, a chapter for a scene. */
+  parentId: string | null;
+  /** Insert before this sibling; leave out to put it last. */
+  beforeId?: string | null;
+  confirmPublished?: boolean;
+}
+
+/**
+ * Move an act, chapter or scene to a new place, possibly under a different parent (a chapter into another act,
+ * a scene into another chapter). Everything beneath it, and every beat placed in it, goes along. Changing the
+ * order of anything readers have already seen needs confirmation.
+ */
+export function moveNode(db: Db, id: string, input: MoveNodeInput): StructureNode {
+  const { node, doomed } = subtreeOf(db, id);
+  const wantKind = PARENT_KIND[node.kind];
+  if (wantKind === null) {
+    if (input.parentId !== null) throw new ValidationError('An act sits at the top of the story and cannot have a parent.');
+  } else {
+    const parent = input.parentId ? getNode(db, input.parentId) : null;
+    if (!parent || parent.projectId !== node.projectId || parent.kind !== wantKind) {
+      throw new ValidationError(`A ${node.kind} can only go inside a${wantKind === 'act' ? 'n' : ''} ${wantKind}.`);
+    }
+  }
+  const siblings = siblingsOf(db, node.projectId, input.parentId).filter((s) => s.id !== id);
+  let index = siblings.length;
+  if (input.beforeId) {
+    index = siblings.findIndex((s) => s.id === input.beforeId);
+    if (index === -1) throw new ValidationError('"beforeId" is not in the place you are moving to.');
+  }
+  const before = siblings[index - 1];
+  const after = siblings[index];
+
+  // Nothing to do when it would land exactly where it already is.
+  const current = siblingsOf(db, node.projectId, node.parentId);
+  if (input.parentId === node.parentId && current.findIndex((s) => s.id === id) === index) return node;
+
+  const all = db.select().from(nodes).where(eq(nodes.projectId, node.projectId)).all();
+  const published =
+    db.select().from(beats).all().filter((b) => doomed.has(b.nodeId) && b.status === 'published').length +
+    all.filter((n) => doomed.has(n.id) && n.status === 'published').length +
+    db.select().from(snapshots).where(eq(snapshots.projectId, node.projectId)).all().filter((s) => doomed.has(s.nodeId)).length;
+  if (published > 0 && !input.confirmPublished) {
+    throw new ConfirmationRequiredError(`${node.title} has already been published. Moving it changes the order readers have seen, and its published boards keep the old chapter numbers.`);
+  }
+
+  const position = positionBetween(before?.position, after?.position);
+  return db.transaction((tx) => {
+    const moved = tx.update(nodes).set({ parentId: input.parentId, position }).where(eq(nodes.id, id)).returning().get();
+    logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'move', from: node.parentId, to: input.parentId } });
+    return moved;
   });
 }
 
