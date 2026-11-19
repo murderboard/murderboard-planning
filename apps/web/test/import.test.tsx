@@ -39,6 +39,26 @@ const paste = async (name: string, text: string) => {
 };
 
 describe('import tab', () => {
+  it('can add new cards hidden, one by one or all at once, and shows hidden matches', async () => {
+    boot(true);
+    await openImport();
+    await paste('theo.md', 'Theo is a student');
+    await userEvent.click(await screen.findByRole('button', { name: 'Read 1 note' }));
+    const review = await screen.findByRole('region', { name: 'Review import' });
+    expect(within(review).getByLabelText('Add Theo Thomas hidden')).toHaveProperty('checked', false);
+
+    await userEvent.click(within(review).getByRole('button', { name: 'Add all new cards hidden' }));
+    expect(within(review).getByLabelText('Add Theo Thomas hidden')).toHaveProperty('checked', true);
+    expect(within(review).getByLabelText('Add Note from theo.md hidden')).toHaveProperty('checked', true);
+    await userEvent.click(within(review).getByLabelText('Add Note from theo.md hidden')); // this one is in the story
+    await userEvent.click(screen.getByRole('button', { name: 'Import 2 cards' }));
+
+    await screen.findByText(/2 created/);
+    const planner = getPlanner(opened.db, projectId);
+    expect(planner.cards.map((c) => c.card.name)).toEqual(['Note from theo.md']);
+    expect(planner.hiddenCards.map((c) => c.name)).toEqual(['Theo Thomas']);
+  });
+
   it('explains how to switch importing on when there is no API key', async () => {
     boot(false);
     await openImport();

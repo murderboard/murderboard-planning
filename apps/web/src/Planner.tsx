@@ -12,6 +12,7 @@ export interface PlannerHandlers {
   onAddFact: (cardId: string, surfaceText: string) => void;
   onOpenCard: (cardId: string) => void;
   onFocusCard: (cardId: string) => void;
+  onHideCard: (cardId: string) => void;
 }
 
 interface Row {
@@ -150,6 +151,9 @@ function RowCells({
               {row.card.card.type}
               <button type="button" className="link" aria-label={`Focus on ${row.card.card.name}`} onClick={() => handlers.onFocusCard(row.card.card.id)}>
                 focus
+              </button>
+              <button type="button" className="link" aria-label={`Hide ${row.card.card.name} from this story`} onClick={() => handlers.onHideCard(row.card.card.id)}>
+                hide
               </button>
             </span>
             <AddFact onAdd={(text) => handlers.onAddFact(row.card.card.id, text)} cardName={row.card.card.name} />

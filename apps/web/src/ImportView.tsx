@@ -8,7 +8,7 @@ const MAX_FILE_CHARS = 60_000;
 interface Row {
   key: string;
   source: string;
-  match: { id: string; name: string; type: CardType } | null;
+  match: { id: string; name: string; type: CardType; hidden?: boolean } | null;
   action: 'create' | 'merge' | 'skip';
   card: ImportItemInput;
 }
@@ -83,6 +83,8 @@ export function ImportView({ projectId, onImported }: { projectId: string; onImp
     setBusy(false);
   };
 
+  const setHidden = (hidden: boolean) => setRows((rs) => rs && rs.map((r) => (r.action === 'create' ? { ...r, card: { ...r.card, hidden } } : r)));
+
   const chosen = rows?.filter((r) => r.action !== 'skip').length ?? 0;
 
   return (
@@ -156,6 +158,16 @@ export function ImportView({ projectId, onImported }: { projectId: string; onImp
           {rows.map((r) => (
             <ReviewCard key={r.key} row={r} onChange={(fn) => patch(r.key, fn)} />
           ))}
+          {rows.some((r) => r.action === 'create') && (
+            <p className="small">
+              <button type="button" className="link" onClick={() => setHidden(true)}>
+                Add all new cards hidden
+              </button>
+              <button type="button" className="link" onClick={() => setHidden(false)}>
+                Add all new cards to the story
+              </button>
+            </p>
+          )}
           <div className="actions">
             <button type="button" onClick={() => void apply()} disabled={busy || chosen === 0}>
               Import {chosen} card{chosen === 1 ? '' : 's'}
@@ -182,7 +194,7 @@ function ReviewCard({ row, onChange }: { row: Row; onChange: (fn: (r: Row) => Ro
       <div className="inline-form">
         <select value={row.action} aria-label={`Action for ${card.name}`} onChange={(e) => onChange((r) => ({ ...r, action: e.target.value as Row['action'] }))}>
           <option value="create">Create new card</option>
-          {row.match && <option value="merge">{`Merge into "${row.match.name}"`}</option>}
+          {row.match && <option value="merge">{`Merge into "${row.match.name}"${row.match.hidden ? ' (hidden)' : ''}`}</option>}
           <option value="skip">Skip</option>
         </select>
         <select value={card.type} aria-label={`Type of ${card.name}`} onChange={(e) => setCard({ type: e.target.value as CardType })}>
@@ -192,6 +204,12 @@ function ReviewCard({ row, onChange }: { row: Row; onChange: (fn: (r: Row) => Ro
         </select>
         <input value={card.name} aria-label={`Name of ${card.name}`} onChange={(e) => setCard({ name: e.target.value })} />
       </div>
+      {row.action === 'create' && (
+        <label className="check small">
+          <input type="checkbox" checked={card.hidden === true} aria-label={`Add ${card.name} hidden`} onChange={(e) => setCard({ hidden: e.target.checked })} />
+          Hidden: related to the story but not in it (keeps the notes, stays off the planner and board)
+        </label>
+      )}
       {row.match && row.action === 'create' && <p className="muted small">A card called "{row.match.name}" already exists. Creating will add a second one.</p>}
       <label className="small">
         Also called

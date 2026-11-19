@@ -34,6 +34,8 @@ export interface ImportItem extends ProposedCard {
   action: ImportAction;
   /** Required when merging. */
   mergeIntoId?: string;
+  /** For a new card: add it hidden, because it is related to the story but not in it. Ignored when merging. */
+  hidden?: boolean;
   /** Where it came from (file name), kept in the change log. */
   source?: string;
 }
@@ -117,12 +119,12 @@ export function normalizeProposal(raw: unknown): ProposedCard[] {
 }
 
 /** For each proposed card, the existing card (same name or alias, any type) it most likely is. */
-export function findMatches(db: Db, projectId: string, proposed: ProposedCard[]): (Pick<Card, 'id' | 'name' | 'type'> | null)[] {
+export function findMatches(db: Db, projectId: string, proposed: ProposedCard[]): (Pick<Card, 'id' | 'name' | 'type' | 'hidden'> | null)[] {
   const existing = db.select().from(cards).where(eq(cards.projectId, projectId)).orderBy(asc(cards.id)).all();
   return proposed.map((p) => {
     const names = new Set([key(p.name), ...p.aliases.map(key)]);
     const hit = existing.find((c) => names.has(key(c.name)) || c.aliases.some((a) => names.has(key(a))));
-    return hit ? { id: hit.id, name: hit.name, type: hit.type } : null;
+    return hit ? { id: hit.id, name: hit.name, type: hit.type, hidden: hit.hidden } : null;
   });
 }
 
@@ -157,7 +159,7 @@ export function applyImport(db: Db, projectId: string, rawItems: ImportItem[]): 
         result.merged++;
       } else {
         card = createCard(tx, { projectId, type: cleaned.type, name: cleaned.name });
-        updateCard(tx, card.id, { aliases: cleaned.aliases, privateNotes: cleaned.privateNotes, sections: cleaned.sections });
+        updateCard(tx, card.id, { aliases: cleaned.aliases, privateNotes: cleaned.privateNotes, sections: cleaned.sections, ...(raw.hidden === true ? { hidden: true } : {}) });
         result.created++;
       }
 

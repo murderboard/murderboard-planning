@@ -117,7 +117,7 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     const b = await readBody(c);
     return c.json({ card: createCard(db, { projectId: c.req.param('id'), type: b.type as never, name: b.name as string }) }, 201);
   });
-  app.patch('/api/cards/:id', async (c) => c.json({ card: updateCard(db, c.req.param('id'), (await readBody(c)) as never) }));
+  app.patch('/api/cards/:id', async (c) => c.json({ card: updateCard(db, c.req.param('id'), (await readBody(c)) as never, { confirmPublished: confirmed(c) }) }));
   app.delete('/api/cards/:id', (c) => c.json(deleteCard(db, c.req.param('id'), { confirmPublished: confirmed(c) })));
 
   app.post('/api/cards/:id/facts', async (c) => {

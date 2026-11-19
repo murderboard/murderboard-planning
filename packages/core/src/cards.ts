@@ -54,6 +54,8 @@ export interface CardPatch {
   aliases?: string[];
   sections?: CardSection[];
   culprit?: boolean;
+  /** Hide the card from this story (or bring it back). Hiding a card readers have already seen needs `confirmPublished`. */
+  hidden?: boolean;
   canonStatus?: CanonStatus;
 }
 
@@ -71,7 +73,7 @@ export function cleanSections(input: unknown): CardSection[] {
   return out;
 }
 
-export function updateCard(db: Db, id: string, patch: CardPatch): Card {
+export function updateCard(db: Db, id: string, patch: CardPatch, opts: { confirmPublished?: boolean } = {}): Card {
   const existing = getCard(db, id);
   const set: Partial<typeof cards.$inferInsert> = {};
   if (patch.name !== undefined) set.name = requireText(patch.name, 'name');
@@ -90,6 +92,17 @@ export function updateCard(db: Db, id: string, patch: CardPatch): Card {
     set.aliases = patch.aliases.map((a) => a.trim()).filter(Boolean);
   }
   if (patch.sections !== undefined) set.sections = cleanSections(patch.sections);
+  if (patch.hidden !== undefined) {
+    if (typeof patch.hidden !== 'boolean') throw new ValidationError('"hidden" must be true or false.');
+    if (patch.hidden && !existing.hidden && !opts.confirmPublished) {
+      const factIds = db.select({ id: facts.id }).from(facts).where(eq(facts.cardId, id)).all().map((f) => f.id);
+      const published = beatsForTargets(db, id, factIds).filter((b) => b.status === 'published').length;
+      if (published > 0) {
+        throw new ConfirmationRequiredError(`${published} published beat${published === 1 ? '' : 's'} involve "${existing.name}". Readers have already seen ${published === 1 ? 'it' : 'them'}, and hiding the card leaves it off boards you publish from now on.`);
+      }
+    }
+    set.hidden = patch.hidden;
+  }
   if (patch.culprit !== undefined) {
     if (typeof patch.culprit !== 'boolean') throw new ValidationError('"culprit" must be true or false.');
     set.culprit = patch.culprit;

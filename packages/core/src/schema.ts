@@ -175,6 +175,8 @@ export const cards = sqliteTable(
     sections: text('sections', { mode: 'json' }).$type<CardSection[]>().notNull().default([]),
     image: text('image'),
     /** Private: this is who did it (an accomplice counts too). Only the answer key and bible pages say so. */
+    /** Kept for reference but left out of this story: not in the planner, board, reader views or briefings. */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     culprit: integer('culprit', { mode: 'boolean' }).notNull().default(false),
     canonStatus: text('canon_status', { enum: CANON_STATUSES }).notNull().default('current'),
     createdAt: createdAt(),

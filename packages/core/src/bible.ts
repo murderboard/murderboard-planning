@@ -222,7 +222,7 @@ function timelineLines(list: TimelineBeat[]): string[] {
 
 export function cardMarkdown(d: CardDetail): string {
   const c = d.card;
-  const out = [`# ${c.name}`, '', GENERATED, '', `${c.type}${c.culprit ? ' · **culprit**' : ''} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
+  const out = [`# ${c.name}`, '', GENERATED, '', `${c.type}${c.hidden ? ' · hidden: not in this story' : ''}${c.culprit ? ' · **culprit**' : ''} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
   if (c.privateNotes) out.push('## Private notes', '', c.privateNotes.trim(), '');
   for (const s of c.sections) out.push(`## ${s.title}`, '', s.body.trim(), '');
   out.push('## Facts', '');
@@ -313,7 +313,8 @@ export function buildExport(db: Db, projectId: string): ExportFile[] {
   const files: ExportFile[] = [{ path: 'project.json', content: projectJson(ctx) }];
 
   const used = new Set<string>();
-  for (const { card } of ctx.planner.cards) {
+  // Hidden cards keep their reference page, marked, so background on people outside this story is still to hand.
+  for (const card of [...ctx.planner.cards.map((c) => c.card), ...ctx.planner.hiddenCards]) {
     const folder = folderFor(card.type);
     let slug = slugify(card.name);
     for (let n = 2; used.has(`${folder}/${slug}`); n++) slug = `${slugify(card.name)}-${n}`;

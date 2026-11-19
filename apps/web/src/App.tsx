@@ -13,6 +13,7 @@ import { TimelineView } from './TimelineView';
 import { CARD_TYPES } from './constants';
 import { StoryView } from './StoryView';
 import { PlannerGrid, type PlannerHandlers } from './Planner';
+import { HiddenCards } from './HiddenCards';
 import { PlannerFilterBar, applyPlannerFilters, loadFilters, saveFilters, type PlannerFilters } from './PlannerFilters';
 
 type Load =
@@ -141,6 +142,7 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
     onAddFact: (cardId, surfaceText) => void act(() => api.addFact(cardId, { surfaceText })),
     onOpenCard: setDrawerCardId,
     onFocusCard: (cardId) => changeFilters({ ...filters, focusCardId: cardId }),
+    onHideCard: (cardId) => void act(() => withConfirm((c) => api.updateCard(cardId, { hidden: true }, c))),
   };
 
   const selectAttention = (item: AttentionItem) => setSelectedBeatId(item.beatIds[0] ?? null);
@@ -175,12 +177,17 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
       {view === 'timeline' && <TimelineView data={data} />}
       {view === 'export' && <ExportView data={data} />}
       {view === 'import' && <ImportView projectId={projectId} onImported={reload} />}
-      {drawerCardId && data.cards.some((c) => c.card.id === drawerCardId) && (
+      {drawerCardId && (data.cards.some((c) => c.card.id === drawerCardId) || data.hiddenCards.some((c) => c.id === drawerCardId)) && (
         <CardDrawer key={drawerCardId} cardId={drawerCardId} onClose={() => setDrawerCardId(null)} onChanged={reload} nodes={data.columns.map((c) => ({ id: c.node.id, title: c.node.title, kind: c.node.kind, depth: c.depth }))} />
       )}
       <div className="layout" hidden={view !== 'planner'}>
         <div className="grid-wrap">
           <PlannerFilterBar data={data} filters={filters} onChange={changeFilters} />
+          <HiddenCards
+            cards={data.hiddenCards}
+            onOpen={setDrawerCardId}
+            onBringBack={(id) => void act(() => api.updateCard(id, { hidden: false }))}
+          />
           {data.cards.length > 0 && visible.cards.length === 0 ? (
             <p className="muted">No cards match these filters.</p>
           ) : (

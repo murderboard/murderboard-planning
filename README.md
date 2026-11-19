@@ -9,7 +9,7 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 Milestones 0 to 6 are in place on `feature/mvp`:
 
 - bulk import of existing notes with Claude, reviewed before saving
-- a Story tab to add, rename, reorder and delete acts, chapters and scenes and edit the details briefings use, plus the beat planner, with a needs-attention list and filters (hide card types, focus on one card, hide fact rows; your choice is remembered per browser)
+- a Story tab to add, rename, reorder and delete acts, chapters and scenes and edit the details briefings use, plus the beat planner, with a needs-attention list and filters (hide card types, focus on one card, hide fact rows; your choice is remembered per browser). Cards can also be hidden for good (kept for reference, off the planner, board, known view and published boards, and imported already hidden for people related to a story but not in it)
 - the board, with hand-pinned layouts per chapter
 - "known at chapter" for the reader and the protagonist, and a card drawer
 - publishing: **Publish chapter** (Export tab) freezes the reader's view of the board as a snapshot and saves it as `boards/NN-title.png`, `.svg` and `.json` in the output folder

@@ -46,7 +46,7 @@ export const api = {
   deleteNode: (id: string, confirmPublished = false) => send('DELETE', `/api/nodes/${id}${confirmQuery(confirmPublished)}`),
 
   addCard: (projectId: string, input: { type: CardType; name: string }) => send('POST', `/api/projects/${projectId}/cards`, input),
-  updateCard: (id: string, patch: CardPatch) => send('PATCH', `/api/cards/${id}`, patch),
+  updateCard: (id: string, patch: CardPatch, confirmPublished = false) => send('PATCH', `/api/cards/${id}${confirmQuery(confirmPublished)}`, patch),
   deleteCard: (id: string, confirmPublished = false) => send('DELETE', `/api/cards/${id}${confirmQuery(confirmPublished)}`),
   addFact: (cardId: string, input: { surfaceText: string; trueText?: string | null; tag?: FactTag }) =>
     send('POST', `/api/cards/${cardId}/facts`, input),
@@ -114,12 +114,14 @@ export interface ImportedCard {
 }
 export interface ImportParseResult {
   name: string;
-  cards: (ImportedCard & { match: { id: string; name: string; type: CardType } | null })[];
+  cards: (ImportedCard & { match: { id: string; name: string; type: CardType; hidden?: boolean } | null })[];
   error?: string;
 }
 export interface ImportItemInput extends ImportedCard {
   action: 'create' | 'merge' | 'skip';
   mergeIntoId?: string;
+  /** Add a new card hidden: related to the story but not in it. */
+  hidden?: boolean;
   source?: string;
 }
 

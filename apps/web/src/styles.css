@@ -113,3 +113,7 @@ button.danger { color: #b91c1c; }
 .chip.on { background: #e4dfd0; border-color: #94a3b8; color: #1f2430; }
 .chip:disabled { opacity: .45; cursor: default; }
 .chip .count { opacity: .6; margin-left: .15rem; }
+.hidden-cards { padding: .4rem .6rem; border-bottom: 1px solid var(--line); background: #faf9f5; position: sticky; left: 0; }
+.hidden-cards ul { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .25rem; }
+.hidden-cards li { display: flex; gap: .6rem; align-items: center; }
+.hidden-cards .count { opacity: .6; }

@@ -59,6 +59,21 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
       )}
       {detail && (
         <>
+          <section aria-label="Visibility" className="visibility">
+            {detail.card.hidden ? (
+              <>
+                <p className="muted small">Hidden: kept for reference, but not in this story. It is off the planner, board and published boards.</p>
+                <button type="button" onClick={() => void act(() => api.updateCard(cardId, { hidden: false }))}>
+                  Bring back into the story
+                </button>
+              </>
+            ) : (
+              <button type="button" aria-label="Hide card from this story" onClick={() => void act(() => withConfirm((c) => api.updateCard(cardId, { hidden: true }, c)))}>
+                Hide from this story
+              </button>
+            )}
+          </section>
+
           <CardForm key={JSON.stringify(detail.card)} detail={detail} onSave={(patch) => void act(() => api.updateCard(cardId, patch))} />
 
           <SectionsEditor key={JSON.stringify(detail.card.sections)} sections={detail.card.sections} onSave={(sections) => void act(() => api.updateCard(cardId, { sections }))} />
@@ -75,19 +90,21 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
                   onSave={(patch) => void act(() => api.updateFact(fact.id, patch))}
                   onDelete={() => window.confirm('Delete this fact and its beats?') && void act(() => withConfirm((c) => api.deleteFact(fact.id, c)))}
                 />
-                <Placement label={`Placement of fact "${fact.surfaceText}"`} targetType="fact" targetId={fact.id} beats={beats} nodes={nodes} kinds={FACT_KINDS} handlers={handlers} />
+                {!detail.card.hidden && <Placement label={`Placement of fact "${fact.surfaceText}"`} targetType="fact" targetId={fact.id} beats={beats} nodes={nodes} kinds={FACT_KINDS} handlers={handlers} />}
               </div>
             ))}
             <AddFact onAdd={(surfaceText) => void act(() => api.addFact(cardId, { surfaceText }))} />
           </section>
 
-          <section aria-label="Card timeline">
-            <h3>Where this card appears</h3>
-            <p className="muted small">Pick the act, chapter or scene. An act means "somewhere in this act".</p>
-            <Placement label="Card placement" targetType="card" targetId={cardId} beats={detail.beats} nodes={nodes} kinds={CARD_KINDS} handlers={handlers} />
-          </section>
+          {!detail.card.hidden && (
+            <section aria-label="Card timeline">
+              <h3>Where this card appears</h3>
+              <p className="muted small">Pick the act, chapter or scene. An act means "somewhere in this act".</p>
+              <Placement label="Card placement" targetType="card" targetId={cardId} beats={detail.beats} nodes={nodes} kinds={CARD_KINDS} handlers={handlers} />
+            </section>
+          )}
 
-          {detail.card.type === 'suspect' && (
+          {detail.card.type === 'suspect' && !detail.card.hidden && (
             <SuspicionSection
               detail={detail}
               chapters={chapters}
