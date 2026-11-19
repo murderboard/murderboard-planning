@@ -97,3 +97,9 @@ button.danger { color: #b91c1c; }
 .placement-add { border-style: dashed; }
 .placement-text { flex: 1 1 100%; }
 .drawer select { max-width: 14rem; }
+
+.review-card { border: 1px solid var(--line); border-radius: 6px; margin: .6rem 0; padding: .5rem .7rem; display: grid; gap: .4rem; }
+.review-card.skipped { opacity: .5; }
+.review-card legend { font-weight: 700; padding: 0 .3rem; }
+.review-card input, .review-card textarea { width: 100%; }
+.review-card .placement-row input { flex: 1 1 14rem; width: auto; }

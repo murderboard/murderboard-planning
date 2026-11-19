@@ -7,8 +7,9 @@
     "dev": "tsx watch src/server.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.11.0",
     "@hono/node-server": "^2.1.9",
-    "hono": "^4.13.19",
-    "@murderboard/core": "*"
+    "@murderboard/core": "*",
+    "hono": "^4.13.19"
   }
 }

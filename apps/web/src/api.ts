@@ -91,7 +91,35 @@ export const api = {
 
   publishChapter: (nodeId: string) => send<{ snapshot: SnapshotSummary; warnings: string[]; files: string[] }>('POST', `/api/nodes/${nodeId}/publish`),
   snapshots: (projectId: string) => request<{ snapshots: SnapshotSummary[] }>(`/api/projects/${projectId}/snapshots`).then((r) => r.snapshots),
+  importStatus: () => request<{ available: boolean; model: string }>('/api/import/status'),
+  importParse: (projectId: string, files: { name: string; text: string }[]) =>
+    send<{ results: ImportParseResult[] }>('POST', `/api/projects/${projectId}/import/parse`, { files }).then((r) => r.results),
+  importApply: (projectId: string, items: ImportItemInput[]) =>
+    send<{ created: number; merged: number; skipped: number; factsAdded: number }>('POST', `/api/projects/${projectId}/import/apply`, { items }),
 };
+
+export interface ImportedFact {
+  surfaceText: string;
+  trueText: string | null;
+  tag: FactTag;
+}
+export interface ImportedCard {
+  type: CardType;
+  name: string;
+  aliases: string[];
+  privateNotes: string | null;
+  facts: ImportedFact[];
+}
+export interface ImportParseResult {
+  name: string;
+  cards: (ImportedCard & { match: { id: string; name: string; type: CardType } | null })[];
+  error?: string;
+}
+export interface ImportItemInput extends ImportedCard {
+  action: 'create' | 'merge' | 'skip';
+  mergeIntoId?: string;
+  source?: string;
+}
 
 export interface SnapshotSummary {
   id: string;

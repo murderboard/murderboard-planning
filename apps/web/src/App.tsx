@@ -7,6 +7,7 @@ import { BeatEditor } from './BeatEditor';
 import { BoardView } from './BoardView';
 import { CardDrawer } from './CardDrawer';
 import { ExportView } from './ExportView';
+import { ImportView } from './ImportView';
 import { KnownView } from './KnownView';
 import { TimelineView } from './TimelineView';
 import { CARD_TYPES } from './constants';
@@ -84,7 +85,7 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
 }
 
 function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<void> }) {
-  const [view, setView] = useState<'planner' | 'story' | 'board' | 'known' | 'timeline' | 'export'>('planner');
+  const [view, setView] = useState<'planner' | 'story' | 'board' | 'known' | 'timeline' | 'export' | 'import'>('planner');
   const [drawerCardId, setDrawerCardId] = useState<string | null>(null);
   const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
@@ -148,9 +149,9 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
         </p>
       )}
       <nav className="tabs" role="tablist" aria-label="View">
-        {(['planner', 'story', 'board', 'known', 'timeline', 'export'] as const).map((v) => (
+        {(['planner', 'story', 'board', 'known', 'timeline', 'export', 'import'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
-            {{ planner: 'Beat planner', story: 'Story', board: 'Board', known: 'Known at chapter', timeline: 'Timeline', export: 'Export' }[v]}
+            {{ planner: 'Beat planner', story: 'Story', board: 'Board', known: 'Known at chapter', timeline: 'Timeline', export: 'Export', import: 'Import' }[v]}
           </button>
         ))}
       </nav>
@@ -159,6 +160,7 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
       {view === 'known' && <KnownView data={data} onOpenCard={setDrawerCardId} />}
       {view === 'timeline' && <TimelineView data={data} />}
       {view === 'export' && <ExportView data={data} />}
+      {view === 'import' && <ImportView projectId={projectId} onImported={reload} />}
       {drawerCardId && data.cards.some((c) => c.card.id === drawerCardId) && (
         <CardDrawer key={drawerCardId} cardId={drawerCardId} onClose={() => setDrawerCardId(null)} onChanged={reload} nodes={data.columns.map((c) => ({ id: c.node.id, title: c.node.title, kind: c.node.kind, depth: c.depth }))} />
       )}

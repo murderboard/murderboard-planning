@@ -1,10 +1,14 @@
 import type { Context, Hono } from 'hono';
+import { DEFAULT_IMPORT_MODEL, mapLimit, type NoteParser } from './importer';
 import {
   ConfirmationRequiredError,
   NotFoundError,
   ValidationError,
   addNode,
+  applyImport,
   buildBriefing,
+  findMatches,
+  normalizeProposal,
   buildInteractiveBoard,
   getSnapshot,
   writeInteractiveBoard,
@@ -70,9 +74,15 @@ export function handleError(err: unknown, c: Context) {
   return c.json({ error: 'Something went wrong.' }, 500);
 }
 
+const MAX_IMPORT_FILES = 40;
+const MAX_IMPORT_CHARS = 60_000;
+
 export interface RouteOptions {
   /** Where "write files" puts the generated bible. */
   outputDir?: string;
+  /** Reads a note and proposes cards. Absent when no API key is configured. */
+  parseNote?: NoteParser;
+  importModel?: string;
 }
 
 export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions = {}) {
@@ -226,6 +236,43 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
   });
   app.get('/api/snapshots/:id/board.svg', (c) => c.body(renderBoardSvg(getSnapshot(db, c.req.param('id')).readerView), 200, { 'content-type': 'image/svg+xml' }));
   app.get('/api/snapshots/:id/board.png', (c) => c.body(Buffer.from(renderBoardPng(renderBoardSvg(getSnapshot(db, c.req.param('id')).readerView))), 200, { 'content-type': 'image/png' }));
+  // Bulk import: parse notes into a proposal, then apply what the author approves
+  app.get('/api/import/status', (c) => c.json({ available: !!options.parseNote, model: options.importModel ?? DEFAULT_IMPORT_MODEL }));
+  app.post('/api/projects/:id/import/parse', async (c) => {
+    const parse = options.parseNote;
+    if (!parse) throw new ValidationError('Importing needs an Anthropic API key. Set ANTHROPIC_API_KEY and restart the app.');
+    const body = await readBody(c);
+    const files = body.files;
+    if (!Array.isArray(files) || files.length === 0) throw new ValidationError('Send at least one note in "files".');
+    if (files.length > MAX_IMPORT_FILES) throw new ValidationError(`Import up to ${MAX_IMPORT_FILES} notes at a time.`);
+    const notes = files.map((f, i) => {
+      const o = (f ?? {}) as Record<string, unknown>;
+      if (typeof o.text !== 'string' || !o.text.trim()) throw new ValidationError(`Note ${i + 1} is empty.`);
+      if (o.text.length > MAX_IMPORT_CHARS) throw new ValidationError(`"${String(o.name ?? i + 1)}" is too long to import (over ${MAX_IMPORT_CHARS} characters).`);
+      return { name: typeof o.name === 'string' && o.name.trim() ? o.name.trim() : `Note ${i + 1}`, text: o.text };
+    });
+    const projectId = c.req.param('id');
+    getPlanner(db, projectId); // 404 for an unknown project
+    const results = await mapLimit(notes, 3, async (note) => {
+      try {
+        const proposed = normalizeProposal(await parse(note));
+        const matches = findMatches(db, projectId, proposed);
+        return { name: note.name, cards: proposed.map((p, i) => ({ ...p, match: matches[i] ?? null })) };
+      } catch (err) {
+        console.error(`Import of ${note.name} failed:`, err instanceof Error ? err.message : err);
+        return { name: note.name, cards: [], error: 'Could not read this note. Try again, or split it up.' };
+      }
+    });
+    return c.json({ results });
+  });
+  app.post('/api/projects/:id/import/apply', async (c) => {
+    const body = await readBody(c);
+    if (!Array.isArray(body.items)) throw new ValidationError('Send the approved cards in "items".');
+    for (const item of body.items as Record<string, unknown>[]) {
+      if (!['create', 'merge', 'skip'].includes(item?.action as string)) throw new ValidationError('Each card needs an action: create, merge or skip.');
+    }
+    return c.json(applyImport(db, c.req.param('id'), body.items as never));
+  });
 }
 
 function snapshotSummary(s: ReturnType<typeof getSnapshot>) {

@@ -8,6 +8,7 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 Milestones 0 to 6 are in place on `feature/mvp`:
 
+- bulk import of existing notes with Claude, reviewed before saving
 - a Story tab to add, rename, reorder and delete acts, chapters and scenes and edit the details briefings use, plus the beat planner, with a needs-attention list
 - the board, with hand-pinned layouts per chapter
 - "known at chapter" for the reader and the protagonist, and a card drawer
@@ -19,6 +20,18 @@ Milestones 0 to 6 are in place on `feature/mvp`:
 ### Publishing
 
 A snapshot is built only from what the reader has been shown (names, surface text, revealed connections, suspicion level, pinned positions), never true readings or private notes. It is stored as data, so rearranging the board later does not change a board you already published. Publishing again keeps the old snapshot and takes a new one. Publishing marks that chapter's beats published, so later edits to them ask for confirmation. Images are drawn with `@resvg/resvg-js` and use system fonts (Georgia on a Mac).
+
+### Bulk import
+
+The **Import** tab reads existing notes (markdown or text files, a folder, or pasted text) with Claude and proposes cards, with facts (what the reader sees versus what is really true), aliases and private notes. You review and edit everything, choose create, merge into an existing card or skip for each, and only then is anything saved. It matches existing cards by name or alias, and merging never duplicates a fact.
+
+It needs an Anthropic API key, and the notes' contents are sent to Claude, so it is off until you set one:
+
+```sh
+ANTHROPIC_API_KEY=sk-... npm run dev
+```
+
+`MURDERBOARD_IMPORT_MODEL` overrides the model (default `claude-sonnet-5-5`). Limits: 40 notes per run, 60,000 characters each. Cards only for now: it does not place beats, chapters or connections.
 
 ### Interactive board
 
