@@ -69,7 +69,7 @@ button.danger { color: #b91c1c; }
 .known-card ul { margin: .3rem 0 0; padding-left: 1.1rem; }
 .phase { font-size: .65rem; text-transform: uppercase; border: 1px solid var(--line); border-radius: 8px; padding: 0 .35rem; }
 .phase-reframed { background: #fae8ff; } .phase-resolved { background: #ccfbf1; } .phase-planted { background: #dcfce7; }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 26rem; max-width: 100vw; overflow-y: auto; background: #fff; border-left: 1px solid var(--line); box-shadow: -4px 0 12px #0002; padding: .8rem 1rem; z-index: 10; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 46rem; max-width: 100vw; overflow-y: auto; background: #fff; border-left: 1px solid var(--line); box-shadow: -4px 0 12px #0002; padding: .8rem 1rem; z-index: 10; }
 .drawer header { display: flex; justify-content: space-between; align-items: center; }
 .drawer h3 { margin: 1rem 0 .3rem; font-size: 1rem; }
 .drawer-form { display: grid; gap: .4rem; }
@@ -91,3 +91,9 @@ button.danger { color: #b91c1c; }
 .story-act > .story-row strong { font-size: 1.05rem; }
 .story-wide { margin-top: 20px; }
 .story-form { margin: 8px 0 12px; max-width: 560px; }
+
+.placement { display: grid; gap: .4rem; margin: .3rem 0; }
+.placement-row, .placement-add { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; padding: .3rem; border: 1px solid var(--line); border-radius: 6px; }
+.placement-add { border-style: dashed; }
+.placement-text { flex: 1 1 100%; }
+.drawer select { max-width: 14rem; }

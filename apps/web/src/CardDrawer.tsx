@@ -2,15 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CardDetail, CardType, CanonStatus, FactTag, TimelineBeat } from '@murderboard/core';
 import { withConfirm } from './actions';
 import { api } from './api';
+import { Placement, type NodeOption, type PlacementHandlers } from './Placement';
 import { CANON_STATUSES, CARD_TYPES, FACT_TAGS, KIND_LABEL, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
 
-export interface ChapterOption {
-  id: string;
-  title: string;
-}
+
 
 /** The card drawer: everything about one card, including the private parts. Opens over any view. */
-export function CardDrawer({ cardId, onClose, onChanged, chapters = [] }: { cardId: string; onClose: () => void; onChanged: () => Promise<void>; chapters?: ChapterOption[] }) {
+export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId: string; onClose: () => void; onChanged: () => Promise<void>; nodes?: NodeOption[] }) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +34,14 @@ export function CardDrawer({ cardId, onClose, onChanged, chapters = [] }: { card
       setError(err instanceof Error ? err.message : String(err));
     }
     await Promise.all([load(), onChanged()]);
+  };
+
+  const chapters = nodes.filter((n) => n.kind !== 'act');
+  const handlers: PlacementHandlers = {
+    onAdd: (input) => void act(() => api.addBeat(input)),
+    onUpdate: (id, patch) => void act(() => withConfirm((c) => api.updateBeat(id, patch, c))),
+    onMove: (id, nodeId) => void act(() => withConfirm((c) => api.moveBeat(id, nodeId, c))),
+    onDelete: (id) => void act(() => withConfirm((c) => api.deleteBeat(id, c))),
   };
 
   return (
@@ -66,15 +72,16 @@ export function CardDrawer({ cardId, onClose, onChanged, chapters = [] }: { card
                   onSave={(patch) => void act(() => api.updateFact(fact.id, patch))}
                   onDelete={() => window.confirm('Delete this fact and its beats?') && void act(() => withConfirm((c) => api.deleteFact(fact.id, c)))}
                 />
-                <BeatList beats={beats} empty="Not placed in the story yet." />
+                <Placement label={`Placement of fact "${fact.surfaceText}"`} targetType="fact" targetId={fact.id} beats={beats} nodes={nodes} kinds={FACT_KINDS} handlers={handlers} />
               </div>
             ))}
             <AddFact onAdd={(surfaceText) => void act(() => api.addFact(cardId, { surfaceText }))} />
           </section>
 
           <section aria-label="Card timeline">
-            <h3>Card timeline</h3>
-            <BeatList beats={detail.beats} empty="Not placed in the story yet." />
+            <h3>Where this card appears</h3>
+            <p className="muted small">Pick the act, chapter or scene. An act means "somewhere in this act".</p>
+            <Placement label="Card placement" targetType="card" targetId={cardId} beats={detail.beats} nodes={nodes} kinds={CARD_KINDS} handlers={handlers} />
           </section>
 
           {detail.card.type === 'suspect' && (
@@ -128,6 +135,9 @@ export function CardDrawer({ cardId, onClose, onChanged, chapters = [] }: { card
     </aside>
   );
 }
+
+const CARD_KINDS = ['introduce', 'retire'] as const;
+const FACT_KINDS = ['plant', 'surface', 'reframe', 'resolve'] as const;
 
 function BeatList({ beats, empty }: { beats: TimelineBeat[]; empty: string }) {
   if (beats.length === 0) return <p className="muted small">{empty}</p>;
@@ -271,7 +281,7 @@ function SuspicionSection({
   onClear,
 }: {
   detail: CardDetail;
-  chapters: ChapterOption[];
+  chapters: NodeOption[];
   onSet: (nodeId: string, level: (typeof SUSPICION_LEVELS)[number], note: string) => void;
   onClear: (nodeId: string) => void;
 }) {

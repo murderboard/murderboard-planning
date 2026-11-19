@@ -124,9 +124,12 @@ describe('card drawer', () => {
     expect(within(details).getByLabelText('Name')).toHaveProperty('value', 'Note');
     const fact = within(drawer).getByRole('form', { name: /Fact: Written by Victor Sr\./ });
     expect(within(fact).getByLabelText('What it really means')).toHaveProperty('value', 'Written by Victor Jr.');
-    const timeline = within(drawer).getByRole('region', { name: 'Card timeline' });
-    expect(within(timeline).getByText(/Ch 1 · Introduce · both · planned/)).toBeTruthy();
-    expect(within(fact.parentElement!).getByText(/Ch 3 · Reframe · reader · planned/)).toBeTruthy();
+    const timeline = within(drawer).getByRole('group', { name: 'Card placement' });
+    const where = within(timeline).getByLabelText('Where: Introduce at Ch 1') as HTMLSelectElement;
+    expect(where.selectedOptions[0]!.textContent).toMatch(/Ch 1/);
+    expect(within(timeline).getByLabelText('Who sees it: Introduce at Ch 1')).toHaveProperty('value', 'both');
+    const placement = within(fact.parentElement!).getByRole('group', { name: /Placement of fact/ });
+    expect((within(placement).getByLabelText('Where: Reframe at Ch 3') as HTMLSelectElement).selectedOptions[0]!.textContent).toMatch(/Ch 3/);
   });
 
   it('edits the card, including private notes and aliases', async () => {
@@ -191,3 +194,52 @@ describe('card drawer', () => {
     expect(opened.sqlite.prepare('SELECT COUNT(*) AS n FROM cards').get()).toEqual({ n: 0 });
   });
 });
+
+describe('card drawer placement', () => {
+  const openDrawerFromPlanner = async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
+    return screen.findByLabelText('Card drawer');
+  };
+  const card = () => opened.sqlite.prepare("SELECT kind, audience, node_id, status, retire_display FROM beats WHERE target_type = 'card' AND target_id = ?").all(noteId) as { kind: string; audience: string; node_id: string; status: string; retire_display: string | null }[];
+
+  it('moves the card to a different chapter or act from the drawer', async () => {
+    const drawer = await openDrawerFromPlanner();
+    const timeline = await within(drawer).findByRole('group', { name: 'Card placement' });
+    const select = within(timeline).getByLabelText('Where: Introduce at Ch 1');
+    await userEvent.selectOptions(select, within(select).getByRole('option', { name: /Ch 3/ }));
+    await waitFor(() => expect(card()[0]!.node_id).toBe(ch[2]!.id));
+    const moved = await within(drawer).findByLabelText('Where: Introduce at Ch 3');
+    await userEvent.selectOptions(moved, within(moved).getByRole('option', { name: /Act 1/ }));
+    await waitFor(() => expect(card()[0]!.node_id).not.toBe(ch[2]!.id));
+  });
+
+  it('adds a retire placement for a resolved look, and removes a placement', async () => {
+    const drawer = await openDrawerFromPlanner();
+    const add = await within(drawer).findByRole('form', { name: 'Add to Card placement' });
+    await userEvent.selectOptions(within(add).getByLabelText('Card placement: where'), within(add).getByRole('option', { name: /Ch 4/ }));
+    await userEvent.selectOptions(within(add).getByLabelText('Card placement: how'), 'retire');
+    await userEvent.click(within(add).getByRole('button', { name: 'Place' }));
+    const display = await within(drawer).findByLabelText('When it retires at Ch 4');
+    await userEvent.selectOptions(display, 'resolved');
+    await waitFor(() => expect(card().find((b) => b.kind === 'retire')).toMatchObject({ retire_display: 'resolved', audience: 'reader' }));
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Remove Retire at Ch 4' }));
+    await waitFor(() => expect(card().some((b) => b.kind === 'retire')).toBe(false));
+  });
+
+  it('adds a fact placement and changes who sees it', async () => {
+    const drawer = await openDrawerFromPlanner();
+    const group = await within(drawer).findByRole('group', { name: /Placement of fact/ });
+    const add = within(group).getByRole('form', { name: /Add to Placement of fact/ });
+    await userEvent.selectOptions(within(add).getByLabelText(/: where$/), within(add).getByRole('option', { name: /Ch 4/ }));
+    await userEvent.selectOptions(within(add).getByLabelText(/: how$/), 'resolve');
+    await userEvent.click(within(add).getByRole('button', { name: 'Place' }));
+    const who = await within(drawer).findByLabelText('Who sees it: Resolve at Ch 4');
+    await userEvent.selectOptions(who, 'protagonist');
+    await waitFor(() => {
+      const row = opened.sqlite.prepare("SELECT audience FROM beats WHERE target_type = 'fact' AND kind = 'resolve'").get() as { audience: string } | undefined;
+      expect(row?.audience).toBe('protagonist');
+    });
+  });
+});
+

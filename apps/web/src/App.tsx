@@ -160,7 +160,7 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
       {view === 'timeline' && <TimelineView data={data} />}
       {view === 'export' && <ExportView data={data} />}
       {drawerCardId && data.cards.some((c) => c.card.id === drawerCardId) && (
-        <CardDrawer key={drawerCardId} cardId={drawerCardId} onClose={() => setDrawerCardId(null)} onChanged={reload} chapters={data.columns.filter((c) => c.node.kind !== 'act').map((c) => ({ id: c.node.id, title: c.node.title }))} />
+        <CardDrawer key={drawerCardId} cardId={drawerCardId} onClose={() => setDrawerCardId(null)} onChanged={reload} nodes={data.columns.map((c) => ({ id: c.node.id, title: c.node.title, kind: c.node.kind, depth: c.depth }))} />
       )}
       <div className="layout" hidden={view !== 'planner'}>
         <div className="grid-wrap">
