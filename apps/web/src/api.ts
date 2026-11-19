@@ -1,5 +1,5 @@
 import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
-import type { CardType, FactTag } from '@murderboard/core';
+import type { BoardData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
 
 /** An error from the API. `code` is "confirmation_required" when a published beat is involved. */
 export class ApiError extends Error {
@@ -57,4 +57,15 @@ export const api = {
   moveBeat: (id: string, nodeId: string, confirmPublished = false) =>
     send<MoveBeatResult>('POST', `/api/beats/${id}/move`, { nodeId, confirmPublished }),
   deleteBeat: (id: string, confirmPublished = false) => send('DELETE', `/api/beats/${id}${confirmQuery(confirmPublished)}`),
+
+  board: (projectId: string, scope: string | null) => request<BoardData>(`/api/projects/${projectId}/board?scope=${scope ?? 'overview'}`),
+  pinCard: (projectId: string, scopeNodeId: string | null, cardId: string, x: number, y: number) =>
+    send('PUT', `/api/projects/${projectId}/layout`, { scopeNodeId, cardId, x, y }),
+  unpinCard: (projectId: string, scopeNodeId: string | null, cardId: string) =>
+    send('DELETE', `/api/projects/${projectId}/layout?scope=${scopeNodeId ?? 'overview'}&cardId=${cardId}`),
+  addConnection: (projectId: string, input: { fromCardId: string; toCardId: string; type?: ConnectionType; label?: string }) =>
+    send<{ connection: { id: string } }>('POST', `/api/projects/${projectId}/connections`, input),
+  updateConnection: (id: string, patch: ConnectionPatch) => send('PATCH', `/api/connections/${id}`, patch),
+  revealConnection: (id: string, nodeId: string | null, confirmPublished = false) => send('PUT', `/api/connections/${id}/reveal`, { nodeId, confirmPublished }),
+  deleteConnection: (id: string, confirmPublished = false) => send('DELETE', `/api/connections/${id}${confirmQuery(confirmPublished)}`),
 };

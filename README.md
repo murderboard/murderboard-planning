@@ -8,7 +8,9 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 Milestone 1 (structure view and beat planner): add acts and chapters, add cards and facts, place beats (introduce, plant, surface, reframe, resolve, retire) on acts or chapters, and drag a beat to another chapter (or use "Move to" in the beat editor). A "Needs attention" list flags beats that now look out of order after a move. Moving a drafted beat warns; moving or deleting a published beat asks first.
 
-Not built yet: boards with per-chapter layouts (M2), the "what do we know at chapter N" view (M3), story bible and chapter briefing export (M4).
+Milestone 2 (board with per-chapter layouts): a Board tab with a chapter scrubber. The board shows the cards the reader has met by the end of the chosen chapter (from introduce and retire beats; a retired card either leaves or stays marked resolved, your choice per beat). Drag cards to pin them for that chapter; later chapters follow the pin until they have their own, and the overview has its own layout. Drag from a card's right dot to another card to connect them, choose the chapter where the link is revealed, and tag it with a type, label and whether the reader should infer it. New cards are placed next to the cards they connect to until you pin them.
+
+Not built yet: the "what do we know at chapter N" view (M3), story bible and chapter briefing export (M4).
 
 ## Setup
 

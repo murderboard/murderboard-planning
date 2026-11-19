@@ -1,4 +1,4 @@
-import type { BeatAudience, BeatKind, BeatStatus, CardType, FactTag, RetireDisplay } from '@murderboard/core';
+import type { BeatAudience, ConnectionType, BeatKind, BeatStatus, CardType, FactTag, RetireDisplay } from '@murderboard/core';
 
 // The web bundle must not import core's runtime (it pulls in SQLite), so the allowed values are
 // repeated here. `satisfies` makes the compiler complain if a type gains a value this list lacks.
@@ -8,6 +8,8 @@ export const BEAT_STATUSES = ['planned', 'drafted', 'published'] as const satisf
 export const RETIRE_DISPLAYS = ['remove', 'resolved'] as const satisfies readonly RetireDisplay[];
 export const CARD_TYPES = ['victim', 'suspect', 'poi', 'witness', 'evidence', 'location', 'event', 'other'] as const satisfies readonly CardType[];
 export const FACT_TAGS = ['true', 'red_herring', 'misleading'] as const satisfies readonly FactTag[];
+
+export const CONNECTION_TYPES = ['implicates', 'alibi', 'contradicts', 'found_at', 'related', 'other'] as const satisfies readonly ConnectionType[];
 
 export const KIND_LABEL: Record<BeatKind, string> = {
   introduce: 'Introduce',

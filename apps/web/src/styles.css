@@ -45,3 +45,19 @@ button.danger { color: #b91c1c; }
 .editor .actions { display: flex; justify-content: space-between; }
 .inline-form { display: flex; gap: .25rem; flex-wrap: wrap; }
 .inline-form input { width: 100%; }
+.tabs { display: flex; gap: .25rem; margin-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.tabs button { background: none; border: 1px solid transparent; border-bottom: 0; padding: .35rem .8rem; border-radius: 6px 6px 0 0; }
+.tabs button.active { background: #fff; border-color: var(--line); font-weight: 600; }
+.scrubber { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap; }
+.board-canvas { height: 68vh; border: 1px solid var(--line); border-radius: 6px; background: #d6b98c; }
+.board-card { background: #fffdf6; border: 1px solid #b8a98a; border-radius: 4px; padding: .4rem .7rem; min-width: 110px; box-shadow: 1px 2px 4px #0003; display: grid; gap: .1rem; }
+.board-card.selected { outline: 2px solid var(--accent); }
+.board-card-type { font-size: .65rem; text-transform: uppercase; opacity: .65; }
+.board-card-flag { font-size: .65rem; color: var(--accent); }
+.board-card.state-resolved { opacity: .7; text-decoration: line-through; }
+.board-card.state-gone { opacity: .35; border-style: dashed; }
+.board-card.src-default { border-style: dotted; }
+.board-card.type-victim { border-left: 5px solid #7a2e2e; } .board-card.type-suspect { border-left: 5px solid #b45309; }
+.board-card.type-evidence { border-left: 5px solid #1d4ed8; } .board-card.type-location { border-left: 5px solid #166534; }
+.editor .check { display: flex; gap: .4rem; align-items: center; }
+.layout[hidden] { display: none; }

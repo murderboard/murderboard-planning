@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@murderboard/core": "*",
+    "@xyflow/react": "^13.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

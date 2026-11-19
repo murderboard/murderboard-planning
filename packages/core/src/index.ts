@@ -9,3 +9,5 @@ export * from './cards';
 export * from './beats';
 export * from './continuity';
 export * from './planner';
+export * from './connections';
+export * from './board';

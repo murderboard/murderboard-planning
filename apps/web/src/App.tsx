@@ -4,6 +4,7 @@ import { withConfirm } from './actions';
 import { api } from './api';
 import { AttentionPanel } from './Attention';
 import { BeatEditor } from './BeatEditor';
+import { BoardView } from './BoardView';
 import { CARD_TYPES } from './constants';
 import { PlannerGrid, type PlannerHandlers } from './Planner';
 
@@ -78,6 +79,7 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
 }
 
 function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<void> }) {
+  const [view, setView] = useState<'planner' | 'board'>('planner');
   const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
   const projectId = data.project.id;
@@ -139,7 +141,15 @@ function Planner({ data, reload }: { data: PlannerData; reload: () => Promise<vo
           {notice.text}
         </p>
       )}
-      <div className="layout">
+      <nav className="tabs" role="tablist" aria-label="View">
+        {(['planner', 'board'] as const).map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
+            {v === 'planner' ? 'Beat planner' : 'Board'}
+          </button>
+        ))}
+      </nav>
+      {view === 'board' && <BoardView data={data} reload={reload} />}
+      <div className="layout" hidden={view !== 'planner'}>
         <div className="grid-wrap">
           <PlannerGrid data={data} selectedBeatId={selectedBeatId} flaggedBeatIds={flagged} handlers={handlers} />
         </div>

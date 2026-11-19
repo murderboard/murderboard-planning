@@ -52,12 +52,12 @@ const VERB: Record<BeatKind, string> = {
   retire: 'retired',
 };
 
-interface Span {
+export interface Span {
   start: number;
   end: number;
 }
 
-function computeSpans(nodes: StructureNode[]): Map<string, Span> {
+export function computeSpans(nodes: StructureNode[]): Map<string, Span> {
   const children = new Map<string | null, StructureNode[]>();
   for (const n of nodes) {
     const list = children.get(n.parentId) ?? [];

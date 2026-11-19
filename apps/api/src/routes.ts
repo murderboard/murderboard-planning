@@ -4,7 +4,14 @@ import {
   NotFoundError,
   ValidationError,
   addNode,
+  clearCardPosition,
   createBeat,
+  createConnection,
+  deleteConnection,
+  getBoard,
+  setCardPosition,
+  setConnectionReveal,
+  updateConnection,
   createCard,
   createFact,
   deleteBeat,
@@ -98,6 +105,40 @@ export function registerPlannerRoutes(app: Hono, db: Db) {
   });
   app.delete('/api/beats/:id', (c) => {
     deleteBeat(db, c.req.param('id'), { confirmPublished: confirmed(c) });
+    return c.json({ ok: true });
+  });
+
+  // Board, layouts and connections
+  app.get('/api/projects/:id/board', (c) => {
+    const scope = c.req.query('scope');
+    return c.json(getBoard(db, c.req.param('id'), !scope || scope === 'overview' ? null : scope));
+  });
+  app.put('/api/projects/:id/layout', async (c) => {
+    const b = await readBody(c);
+    if (typeof b.cardId !== 'string') throw new ValidationError('"cardId" is required.');
+    if (typeof b.x !== 'number' || typeof b.y !== 'number') throw new ValidationError('"x" and "y" must be numbers.');
+    setCardPosition(db, { projectId: c.req.param('id'), scopeNodeId: typeof b.scopeNodeId === 'string' ? b.scopeNodeId : null, cardId: b.cardId, x: b.x, y: b.y });
+    return c.json({ ok: true });
+  });
+  app.delete('/api/projects/:id/layout', (c) => {
+    const cardId = c.req.query('cardId');
+    if (!cardId) throw new ValidationError('"cardId" is required.');
+    const scope = c.req.query('scope');
+    clearCardPosition(db, { projectId: c.req.param('id'), scopeNodeId: !scope || scope === 'overview' ? null : scope, cardId });
+    return c.json({ ok: true });
+  });
+  app.post('/api/projects/:id/connections', async (c) => {
+    const b = await readBody(c);
+    return c.json({ connection: createConnection(db, { ...(b as object), projectId: c.req.param('id') } as never) }, 201);
+  });
+  app.patch('/api/connections/:id', async (c) => c.json({ connection: updateConnection(db, c.req.param('id'), (await readBody(c)) as never) }));
+  app.put('/api/connections/:id/reveal', async (c) => {
+    const b = await readBody(c);
+    const nodeId = typeof b.nodeId === 'string' ? b.nodeId : null;
+    return c.json({ beat: setConnectionReveal(db, c.req.param('id'), nodeId, { confirmPublished: confirmed(c, b) }) });
+  });
+  app.delete('/api/connections/:id', (c) => {
+    deleteConnection(db, c.req.param('id'), { confirmPublished: confirmed(c) });
     return c.json({ ok: true });
   });
 }
