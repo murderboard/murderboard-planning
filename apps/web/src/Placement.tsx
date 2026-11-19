@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Beat, BeatAudience, BeatKind, BeatPatch, BeatStatus, BeatTargetType, TimelineBeat } from '@murderboard/core';
-import { BEAT_AUDIENCES, BEAT_STATUSES, KIND_LABEL, RETIRE_DISPLAYS, RETIRE_LABEL } from './constants';
+import { BEAT_AUDIENCES, BEAT_STATUSES, KIND_LABEL, RETIRE_DISPLAYS, RETIRE_LABEL, kindOptionLabel } from './constants';
 
 export interface NodeOption {
   id: string;
@@ -76,7 +76,7 @@ export function Placement({
           <select value={kind} aria-label={`${label}: how`} onChange={(e) => setKind(e.target.value as BeatKind)}>
             {kinds.map((k) => (
               <option key={k} value={k}>
-                {KIND_LABEL[k]}
+                {kindOptionLabel(k, targetType === 'fact')}
               </option>
             ))}
           </select>
@@ -104,7 +104,7 @@ function PlacementRow({ beat, nodes, kinds, isFact, handlers }: { beat: Beat; no
       <select value={beat.kind} aria-label={`How: ${KIND_LABEL[beat.kind]} at ${title}`} onChange={(e) => handlers.onUpdate(beat.id, { kind: e.target.value as BeatKind })}>
         {options.map((k) => (
           <option key={k} value={k}>
-            {KIND_LABEL[k]}
+            {kindOptionLabel(k, isFact)}
           </option>
         ))}
       </select>

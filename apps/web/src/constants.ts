@@ -29,3 +29,7 @@ export const SUSPICION_LEVELS = ['unsuspected', 'suspected', 'prime_suspect', 'c
 export const SUSPICION_LABEL: Record<SuspicionLevel, string> = { unsuspected: 'Unsuspected', suspected: 'Suspected', prime_suspect: 'Prime suspect', cleared: 'Cleared' };
 
 export const NODE_STATUSES = ['planned', 'drafting', 'drafted', 'published'] as const satisfies readonly NodeStatus[];
+
+/** What a kind is called in a dropdown. For a fact, "surface" is the moment the reader learns it, which is what "introduce" means for a card. */
+export const kindOptionLabel = (kind: BeatKind, forFact: boolean): string =>
+  forFact && kind === 'surface' ? 'Introduce (reader learns it)' : forFact && kind === 'plant' ? 'Plant (in the prose, unnoticed)' : KIND_LABEL[kind];
