@@ -36,14 +36,11 @@ afterEach(() => {
 
 const openKnown = async () => {
   render(<App />);
-  await userEvent.click(await screen.findByRole('tab', { name: 'Known at chapter' }));
+  await userEvent.click(await screen.findByRole('tab', { name: 'Known' }));
 };
 /** The knowledge list only (the planner stays mounted, hidden, behind it). */
 const knownList = () => screen.findByRole('region', { name: /Known so far|Everything learned/ });
-const scrub = (title: string) => {
-  const select = screen.getByLabelText('Known at');
-  return userEvent.selectOptions(select, within(select).getByRole('option', { name: new RegExp(title) }));
-};
+const scrub = (title: string) => userEvent.click(within(screen.getByRole('group', { name: 'Known at' })).getByRole('button', { name: new RegExp(title) }));
 
 describe('known at chapter', () => {
   it('shows facts, reframes and the changed-this-chapter list as you scrub', async () => {
@@ -60,7 +57,7 @@ describe('known at chapter', () => {
     await scrub('Ch 3');
     expect(await within(await knownList()).findByText('A younger hand wrote it')).toBeTruthy();
     expect(within(await knownList()).queryByText('Written by Victor Sr.')).toBeNull();
-    expect(within(await knownList()).getByText('reframed')).toBeTruthy();
+    expect(within(await knownList()).getAllByText('reframed').length).toBeGreaterThan(0);
 
     await scrub('Ch 4');
     expect(await screen.findByText(/Nothing new reaches the reader/)).toBeTruthy();
@@ -103,9 +100,9 @@ describe('known at chapter', () => {
   it('follows planner changes: moving the reframe later updates what is known', async () => {
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: /Reframe Written by Victor Sr\. in Ch 3/ }));
-    await userEvent.selectOptions(within(await screen.findByLabelText('Beat editor')).getByLabelText('Move to'), ch[3]!.id);
+    await userEvent.selectOptions(within(await screen.findByLabelText('Beat editor')).getByLabelText('Placed in'), ch[3]!.id);
     await screen.findByRole('button', { name: /Reframe Written by Victor Sr\. in Ch 4/ });
-    await userEvent.click(screen.getByRole('tab', { name: 'Known at chapter' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Known' }));
     await scrub('Ch 3');
     expect(await within(await knownList()).findByText('Written by Victor Sr.')).toBeTruthy();
   });
@@ -123,7 +120,7 @@ describe('card drawer', () => {
     const details = await within(drawer).findByRole('form', { name: 'Card details' });
     expect(within(details).getByLabelText('Name')).toHaveProperty('value', 'Note');
     const fact = within(drawer).getByRole('form', { name: /Fact: Written by Victor Sr\./ });
-    expect(within(fact).getByLabelText('What it really means')).toHaveProperty('value', 'Written by Victor Jr.');
+    expect(within(fact).getByLabelText("What's really true")).toHaveProperty('value', 'Written by Victor Jr.');
     const timeline = within(drawer).getByRole('group', { name: 'Card placement' });
     const where = within(timeline).getByLabelText('Where: Introduce at Ch 1') as HTMLSelectElement;
     expect(where.selectedOptions[0]!.textContent).toMatch(/Ch 1/);
@@ -161,9 +158,9 @@ describe('card drawer', () => {
   it('edits a fact\'s surface and true readings', async () => {
     const drawer = await openDrawerFromPlanner();
     const fact = await within(drawer).findByRole('form', { name: /Fact: Written by Victor Sr\./ });
-    await userEvent.clear(within(fact).getByLabelText('What it really means'));
-    await userEvent.type(within(fact).getByLabelText('What it really means'), 'Written by a third person');
-    await userEvent.selectOptions(within(fact).getByLabelText('Kind of fact'), 'red_herring');
+    await userEvent.clear(within(fact).getByLabelText("What's really true"));
+    await userEvent.type(within(fact).getByLabelText("What's really true"), 'Written by a third person');
+    await userEvent.click(within(within(fact).getByRole('radiogroup', { name: 'Kind of fact' })).getByRole('radio', { name: 'red herring' }));
     await userEvent.click(within(fact).getByRole('button', { name: 'Save fact' }));
     await waitFor(() => {
       const row = opened.sqlite.prepare('SELECT true_text, tag FROM facts WHERE id = ?').get(factId) as { true_text: string; tag: string };
@@ -186,7 +183,7 @@ describe('card drawer', () => {
     createConnection(opened.db, { projectId, fromCardId: other, toCardId: noteId, label: 'Same ring', revealNodeId: ch[2]!.id });
     createBeat(opened.db, { targetType: 'fact', targetId: createFact(opened.db, { cardId: noteId, surfaceText: 'Unplanted twist' }).id, nodeId: ch[1]!.id, kind: 'reframe' });
     render(<App />);
-    await userEvent.click(await screen.findByRole('tab', { name: 'Known at chapter' }));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Known' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
     const drawer = await screen.findByLabelText('Card drawer');
     expect(await within(drawer).findByText(/Theo: Same ring/)).toBeTruthy();

@@ -37,7 +37,7 @@ function CardNodeView({ data }: NodeProps<CardNode>) {
     <div className={`board-card type-${card.type} state-${state} src-${source}${data.selected ? ' selected' : ''}`}>
       <Handle type="target" position={Position.Left} />
       <span className="board-card-type">{card.type}</span>
-      <strong>{card.name}</strong>
+      <span className="board-card-name">{card.name}</span>
       {state === 'resolved' && <span className="board-card-flag">resolved</span>}
       {state === 'gone' && <span className="board-card-flag">leaves the board</span>}
       <Handle type="source" position={Position.Right} />

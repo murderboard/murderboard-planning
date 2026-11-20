@@ -69,10 +69,7 @@ const openBoard = async () => {
   await userEvent.click(await screen.findByRole('tab', { name: 'Board' }));
 };
 const cardBtn = (re: RegExp) => screen.findByRole('button', { name: re });
-const scrub = (title: string) => {
-  const select = screen.getByLabelText('Board at');
-  return userEvent.selectOptions(select, within(select).getByRole('option', { name: new RegExp(title) }));
-};
+const scrub = (title: string) => userEvent.click(within(screen.getByRole('group', { name: 'Board at' })).getByRole('button', { name: new RegExp(title) }));
 
 describe('board view', () => {
   it('shows only the cards the reader has met at the selected chapter', async () => {
@@ -83,20 +80,22 @@ describe('board view', () => {
     expect(await cardBtn(/card Theo \[active\]/)).toBeTruthy();
   });
 
-  it('steps through chapters with the arrows and can show the overview', async () => {
+  it('picks chapters from the chip row and can show the overview', async () => {
     await openBoard();
-    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    const chips = within(screen.getByRole('group', { name: 'Board at' }));
+    expect(chips.getByRole('button', { name: /Ch 1/ }).getAttribute('aria-pressed')).toBe('true');
+    await scrub('Ch 2');
     expect(await cardBtn(/card Theo/)).toBeTruthy();
     await scrub('Overview');
     expect(await cardBtn(/card Della/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Next chapter' }).hasAttribute('disabled')).toBe(true);
+    expect(chips.getByRole('button', { name: 'Overview' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('pins a dragged card for this chapter and later ones inherit it', async () => {
     await openBoard();
     await userEvent.click(await cardBtn(/^drag Della/));
     expect(await cardBtn(/card Della .*\(321,123\) pinned/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await scrub('Ch 2');
     expect(await cardBtn(/card Della .*\(321,123\) inherited/)).toBeTruthy();
 
     await userEvent.click(await cardBtn(/card Della/));
@@ -148,8 +147,9 @@ describe('board view', () => {
 
   it('follows planner changes: moving an introduction updates the board', async () => {
     render(<App />);
+    await userEvent.click(within(await screen.findByRole('group', { name: 'Cards' })).getByRole('button', { name: /Theo/ }));
     await userEvent.click(await screen.findByRole('button', { name: /Introduce Theo in Ch 2/ }));
-    await userEvent.selectOptions(within(await screen.findByLabelText('Beat editor')).getByLabelText('Move to'), ch[2]!.id);
+    await userEvent.selectOptions(within(await screen.findByLabelText('Beat editor')).getByLabelText('Placed in'), ch[2]!.id);
     await screen.findByRole('button', { name: /Introduce Theo in Ch 3/ });
     await userEvent.click(screen.getByRole('tab', { name: 'Board' }));
     await scrub('Ch 2');

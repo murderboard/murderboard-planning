@@ -34,7 +34,8 @@ afterEach(() => {
 
 const openTab = async (name: string) => {
   render(<App />);
-  await userEvent.click(await screen.findByRole('tab', { name }));
+  await userEvent.click(await screen.findByRole('tab', { name: 'More' }));
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
 };
 
 describe('export tab', () => {

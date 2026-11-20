@@ -3,6 +3,7 @@ import type { CardDetail, CardType, CanonStatus, FactTag, TimelineBeat } from '@
 import { withConfirm } from './actions';
 import { api } from './api';
 import { Placement, type NodeOption, type PlacementHandlers } from './Placement';
+import { Sheet } from './Sheet';
 import { SECTION_TITLES, CANON_STATUSES, CARD_TYPES, FACT_TAGS, kindChipLabel, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
 
 
@@ -45,13 +46,7 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
   };
 
   return (
-    <aside className="drawer" aria-label="Card drawer">
-      <header>
-        <h2>{detail?.card.name ?? 'Card'}</h2>
-        <button type="button" className="icon" aria-label="Close card drawer" onClick={onClose}>
-          ✕
-        </button>
-      </header>
+    <Sheet label="Card drawer" kicker={detail?.card.type} title={detail?.card.name ?? 'Card'} titleLevel={2} closeLabel="Close card drawer" onClose={onClose}>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -59,24 +54,8 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
       )}
       {detail && (
         <>
-          <section aria-label="Visibility" className="visibility">
-            {detail.card.hidden ? (
-              <>
-                <p className="muted small">Hidden: kept for reference, but not in this story. It is off the planner, board and published boards.</p>
-                <button type="button" onClick={() => void act(() => api.updateCard(cardId, { hidden: false }))}>
-                  Bring back into the story
-                </button>
-              </>
-            ) : (
-              <button type="button" aria-label="Hide card from this story" onClick={() => void act(() => withConfirm((c) => api.updateCard(cardId, { hidden: true }, c)))}>
-                Hide from this story
-              </button>
-            )}
-          </section>
 
           <CardForm key={JSON.stringify(detail.card)} detail={detail} onSave={(patch) => void act(() => api.updateCard(cardId, patch))} />
-
-          <SectionsEditor key={JSON.stringify(detail.card.sections)} sections={detail.card.sections} onSave={(sections) => void act(() => api.updateCard(cardId, { sections }))} />
 
           <section aria-label="Facts">
             <h3>Facts</h3>
@@ -129,6 +108,8 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
             )}
           </section>
 
+          <SectionsEditor key={JSON.stringify(detail.card.sections)} sections={detail.card.sections} onSave={(sections) => void act(() => api.updateCard(cardId, { sections }))} />
+
           {detail.attention.length > 0 && (
             <section aria-label="Card warnings">
               <h3>Needs attention</h3>
@@ -140,9 +121,23 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
             </section>
           )}
 
+          <section aria-label="Visibility" className="visibility">
+            {detail.card.hidden ? (
+              <>
+                <p className="muted small">Hidden: kept for reference, but not in this story. It is off the planner, board and published boards.</p>
+                <button type="button" className="btn btn-secondary" onClick={() => void act(() => api.updateCard(cardId, { hidden: false }))}>
+                  Bring back into the story
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-secondary" aria-label="Hide card from this story" onClick={() => void act(() => withConfirm((c) => api.updateCard(cardId, { hidden: true }, c)))}>
+                Hide from this story
+              </button>
+            )}
+          </section>
           <button
             type="button"
-            className="danger"
+            className="btn btn-secondary btn-danger"
             onClick={() => {
               if (!window.confirm(`Delete ${detail.card.name}, its facts and its beats?`)) return;
               void act(() => withConfirm((c) => api.deleteCard(cardId, c))).then(onClose);
@@ -152,7 +147,7 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
           </button>
         </>
       )}
-    </aside>
+    </Sheet>
   );
 }
 
@@ -217,8 +212,9 @@ function CardForm({ detail, onSave }: { detail: CardDetail; onSave: (patch: { na
         </select>
       </label>
       {(CULPRIT_TYPES as readonly string[]).includes(type) && (
-        <label className="check">
+        <label className="radio">
           <input type="checkbox" checked={culprit} onChange={(e) => setCulprit(e.target.checked)} />
+          <span className="dot" aria-hidden="true" />
           Culprit (an accomplice counts too; only the answer key and bible say so)
         </label>
       )}
@@ -226,7 +222,7 @@ function CardForm({ detail, onSave }: { detail: CardDetail; onSave: (patch: { na
         Private notes
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Never shown to readers" />
       </label>
-      <button type="submit" disabled={!name.trim()}>
+      <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
         Save card
       </button>
     </form>
@@ -259,24 +255,23 @@ function FactForm({
         <textarea value={surface} onChange={(e) => setSurface(e.target.value)} rows={2} />
       </label>
       <label>
-        What it really means
+        What's really true
         <textarea value={truth} onChange={(e) => setTruth(e.target.value)} rows={2} placeholder="Leave empty when the surface reading is accurate" />
       </label>
-      <label>
-        Kind of fact
-        <select value={tag} onChange={(e) => setTag(e.target.value as FactTag)}>
-          {FACT_TAGS.map((t) => (
-            <option key={t} value={t}>
-              {t.replace('_', ' ')}
-            </option>
-          ))}
-        </select>
-      </label>
+      <fieldset className="seg" role="radiogroup" aria-label="Kind of fact">
+        <legend>Kind of fact</legend>
+        {FACT_TAGS.map((t) => (
+          <label key={t} className="seg-opt">
+            <input type="radio" name={`tag-${fact.id}`} value={t} checked={tag === t} onChange={() => setTag(t)} />
+            {t.replace('_', ' ')}
+          </label>
+        ))}
+      </fieldset>
       <div className="actions">
-        <button type="submit" disabled={!surface.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={!surface.trim()}>
           Save fact
         </button>
-        <button type="button" className="danger" onClick={onDelete}>
+        <button type="button" className="btn btn-secondary btn-danger" onClick={onDelete}>
           Delete fact
         </button>
       </div>
@@ -297,7 +292,7 @@ function AddFact({ onAdd }: { onAdd: (text: string) => void }) {
       }}
     >
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="New fact: what the reader sees" aria-label="New fact" />
-      <button type="submit" disabled={!text.trim()}>
+      <button type="submit" className="btn btn-secondary" disabled={!text.trim()}>
         Add fact
       </button>
     </form>
@@ -359,7 +354,7 @@ function SuspicionSection({
             ))}
           </select>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (optional)" aria-label="Suspicion note" />
-          <button type="submit">Set</button>
+          <button type="submit" className="btn btn-secondary">Set</button>
         </form>
       )}
     </section>
@@ -394,10 +389,10 @@ function SectionsEditor({ sections, onSave }: { sections: { title: string; body:
         </div>
       ))}
       <div className="actions">
-        <button type="button" onClick={() => setRows([...rows, { title: '', body: '' }])}>
+        <button type="button" className="btn btn-secondary" onClick={() => setRows([...rows, { title: '', body: '' }])}>
           Add section
         </button>
-        <button type="button" disabled={!dirty} onClick={() => onSave(rows)}>
+        <button type="button" className="btn btn-primary" disabled={!dirty} onClick={() => onSave(rows)}>
           Save notes
         </button>
       </div>

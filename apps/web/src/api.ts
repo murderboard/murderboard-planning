@@ -1,4 +1,4 @@
-import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeDeletionImpact, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
+import type { Beat, BeatPatch, Card, CardPatch, Fact, CreateBeatInput, FactPatch, MoveBeatResult, NodeDeletionImpact, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
 import type { SuspicionLevel, TimelineEntry } from '@murderboard/core';
 import type { Audience, BoardData, CardDetail, KnownData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
 
@@ -47,11 +47,11 @@ export const api = {
   nodeDeletionImpact: (id: string) => request<{ impact: NodeDeletionImpact }>(`/api/nodes/${id}/deletion-impact`).then((r) => r.impact),
   deleteNode: (id: string, confirmPublished = false) => send('DELETE', `/api/nodes/${id}${confirmQuery(confirmPublished)}`),
 
-  addCard: (projectId: string, input: { type: CardType; name: string }) => send('POST', `/api/projects/${projectId}/cards`, input),
+  addCard: (projectId: string, input: { type: CardType; name: string }) => send<{ card: Card }>('POST', `/api/projects/${projectId}/cards`, input),
   updateCard: (id: string, patch: CardPatch, confirmPublished = false) => send('PATCH', `/api/cards/${id}${confirmQuery(confirmPublished)}`, patch),
   deleteCard: (id: string, confirmPublished = false) => send('DELETE', `/api/cards/${id}${confirmQuery(confirmPublished)}`),
   addFact: (cardId: string, input: { surfaceText: string; trueText?: string | null; tag?: FactTag }) =>
-    send('POST', `/api/cards/${cardId}/facts`, input),
+    send<{ fact: Fact }>('POST', `/api/cards/${cardId}/facts`, input),
   updateFact: (id: string, patch: FactPatch) => send('PATCH', `/api/facts/${id}`, patch),
   deleteFact: (id: string, confirmPublished = false) => send('DELETE', `/api/facts/${id}${confirmQuery(confirmPublished)}`),
 

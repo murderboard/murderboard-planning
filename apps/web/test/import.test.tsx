@@ -29,7 +29,8 @@ afterEach(() => {
 
 const openImport = async () => {
   render(<App />);
-  await userEvent.click(await screen.findByRole('tab', { name: 'Import' }));
+  await userEvent.click(await screen.findByRole('tab', { name: 'More' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Import/ }));
 };
 const paste = async (name: string, text: string) => {
   await userEvent.click(screen.getByText('Paste a note instead'));

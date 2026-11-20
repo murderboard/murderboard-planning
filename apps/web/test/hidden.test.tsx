@@ -32,29 +32,34 @@ afterEach(() => {
   opened.close();
 });
 
-const grid = async () => within(await screen.findByRole('grid', { name: 'Beat planner' }));
-const names = async () => (await grid()).queryAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label')!.replace('Open ', ''));
+const cards = async () => within(await screen.findByRole('group', { name: 'Cards' }));
+const names = async () => (await cards()).queryAllByRole('button').map((b) => b.querySelector('.card-chip-name')!.textContent);
+const openDrawer = async (name: string) => {
+  await userEvent.click((await cards()).getByRole('button', { name: new RegExp(name) }));
+  await userEvent.click(await screen.findByRole('button', { name: `Open ${name}` }));
+  return screen.findByLabelText('Card drawer');
+};
 
 describe('hidden cards', () => {
-  it('hides a card from its planner row, lists it, and brings it back', async () => {
+  it('hides a card from its sheet, lists it under the chips, and brings it back', async () => {
     render(<App />);
-    await userEvent.click((await grid()).getByRole('button', { name: 'Hide Aunt Mae from this story' }));
+    const drawer = await openDrawer('Aunt Mae');
+    await userEvent.click(await within(drawer).findByRole('button', { name: 'Hide card from this story' }));
     await waitFor(async () => expect(await names()).toEqual(['Theo']));
-    expect((await grid()).queryByText('Raised Theo')).toBeNull();
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Close card drawer' }));
+    expect(screen.queryByText('Raised Theo')).toBeNull();
 
     const list = within(await screen.findByText('Hidden cards').then((el) => el.closest('details')!));
     expect(list.getByText('Aunt Mae')).toBeTruthy();
     await userEvent.click(list.getByRole('button', { name: 'Bring back Aunt Mae' }));
     await waitFor(async () => expect(await names()).toEqual(['Theo', 'Aunt Mae']));
     expect(screen.queryByText('Hidden cards')).toBeNull();
-    expect((await grid()).getByText('Raised Theo')).toBeTruthy();
   });
 
   it('hides and restores from the card drawer, which drops the placement sections while hidden', async () => {
     render(<App />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Aunt Mae' }));
-    const drawer = await screen.findByLabelText('Card drawer');
-    expect(within(drawer).getByLabelText('Card timeline')).toBeTruthy();
+    const drawer = await openDrawer('Aunt Mae');
+    expect(await within(drawer).findByLabelText('Card timeline')).toBeTruthy();
     await userEvent.click(within(drawer).getByRole('button', { name: 'Hide card from this story' }));
     expect(await within(drawer).findByRole('button', { name: 'Bring back into the story' })).toBeTruthy();
     expect(within(drawer).queryByLabelText('Card timeline')).toBeNull();
@@ -72,20 +77,21 @@ describe('hidden cards', () => {
     await userEvent.click(await screen.findByText('Hidden cards'));
     await userEvent.click(await screen.findByRole('button', { name: 'Open hidden card Aunt Mae' }));
     const drawer = await screen.findByLabelText('Card drawer');
-    expect(within(drawer).getByText(/Hidden: kept for reference/)).toBeTruthy();
+    expect(await within(drawer).findByText(/Hidden: kept for reference/)).toBeTruthy();
   });
 
   it('asks before hiding a card readers have already seen', async () => {
     publishChapter(opened.db, chapterId);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<App />);
-    await userEvent.click((await grid()).getByRole('button', { name: 'Hide Aunt Mae from this story' }));
+    const drawer = await openDrawer('Aunt Mae');
+    await userEvent.click(await within(drawer).findByRole('button', { name: 'Hide card from this story' }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(String(confirm.mock.calls[0]![0])).toMatch(/published beat/);
     expect(await names()).toEqual(['Theo', 'Aunt Mae']);
 
     confirm.mockReturnValue(true);
-    await userEvent.click((await grid()).getByRole('button', { name: 'Hide Aunt Mae from this story' }));
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Hide card from this story' }));
     await waitFor(async () => expect(await names()).toEqual(['Theo']));
   });
 });

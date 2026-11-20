@@ -1,124 +1,120 @@
-import { useState } from 'react';
-import type { Beat, BeatPatch, PlannerData } from '@murderboard/core';
-import { BEAT_AUDIENCES, BEAT_STATUSES, KIND_LABEL, RETIRE_DISPLAYS, RETIRE_LABEL, kindOptionLabel, kindsFor } from './constants';
+import { useEffect, useRef, useState } from 'react';
+import type { Beat, BeatKind, BeatPatch, PlannerData } from '@murderboard/core';
+import { withConfirm } from './actions';
+import { api } from './api';
+import { BEAT_AUDIENCES, BEAT_STATUSES, RETIRE_DISPLAYS, RETIRE_LABEL, kindChipLabel, kindsFor } from './constants';
+import { Seg, Sheet } from './Sheet';
 
-export function BeatEditor({
+const TEXT_DELAY = 400;
+const CARD_KINDS: readonly BeatKind[] = ['introduce', 'retire'];
+
+/**
+ * The beat sheet. Every field saves as soon as it changes (text after a short pause), so there is no Save button.
+ * A published beat still asks before each change goes through.
+ */
+export function BeatSheet({
   beat,
   data,
-  onSave,
-  onMove,
-  onDelete,
+  run,
   onClose,
+  onDeleted,
 }: {
   beat: Beat;
   data: PlannerData;
-  onSave: (patch: BeatPatch) => void;
-  onMove: (nodeId: string) => void;
-  onDelete: () => void;
+  run: (fn: () => Promise<unknown>) => Promise<void>;
   onClose: () => void;
+  onDeleted: () => void;
 }) {
-  const [kind, setKind] = useState(beat.kind);
-  const [audience, setAudience] = useState(beat.audience);
-  const [status, setStatus] = useState(beat.status);
-  const [readerText, setReaderText] = useState(beat.readerText ?? '');
-  const [note, setNote] = useState(beat.note ?? '');
-  const [retireDisplay, setRetireDisplay] = useState(beat.retireDisplay ?? 'remove');
-
   const isCard = beat.targetType === 'card';
   const card = data.cards.find((c) => (isCard ? c.card.id === beat.targetId : c.facts.some((f) => f.id === beat.targetId)));
   const fact = isCard ? undefined : card?.facts.find((f) => f.id === beat.targetId);
-  const title = fact ? `${card?.card.name}: ${fact.surfaceText}` : (card?.card.name ?? 'Beat');
+  const kinds = isCard ? (CARD_KINDS.includes(beat.kind) ? CARD_KINDS : [...CARD_KINDS, beat.kind]) : kindsFor(false, beat.kind);
 
-  const save = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave({
-      kind,
-      audience,
-      status,
-      readerText: readerText.trim() || null,
-      note: note.trim() || null,
-      ...(kind === 'retire' ? { retireDisplay } : {}),
-    });
-  };
+  const save = (patch: BeatPatch) => run(() => withConfirm((c) => api.updateBeat(beat.id, patch, c)));
+  // Remounting the select after a move puts it back on the beat's real place if a confirmation was declined.
+  const [moveKey, setMoveKey] = useState(0);
 
   return (
-    <aside className="editor" aria-label="Beat editor">
-      <header>
-        <h3>{title}</h3>
-        <button type="button" className="icon" aria-label="Close editor" onClick={onClose}>
-          ✕
-        </button>
-      </header>
-
-      <label>
-        Move to
-        <select value={beat.nodeId} onChange={(e) => e.target.value !== beat.nodeId && onMove(e.target.value)}>
+    <Sheet label="Beat editor" kicker={card?.card.name} title={fact ? fact.surfaceText : 'Card beat'} closeLabel="Close editor" onClose={onClose}>
+      <Seg label="Kind" options={kinds} value={beat.kind} format={(k) => kindChipLabel(k, !isCard)} onChange={(kind) => void save({ kind, ...(kind === 'retire' ? { retireDisplay: beat.retireDisplay ?? 'remove' } : {}) })} />
+      {beat.kind === 'retire' && (
+        <Seg label="When it retires" options={RETIRE_DISPLAYS} value={beat.retireDisplay ?? 'remove'} format={(d) => RETIRE_LABEL[d]} onChange={(retireDisplay) => void save({ retireDisplay })} />
+      )}
+      <Seg label="Who learns it" options={BEAT_AUDIENCES} value={beat.audience} onChange={(audience) => void save({ audience })} />
+      <Seg label="Status" options={BEAT_STATUSES} value={beat.status} onChange={(status) => void save({ status })} />
+      <div className="field">
+        <label htmlFor="beat-node">Placed in</label>
+        <select
+          key={moveKey}
+          id="beat-node"
+          className="input"
+          value={beat.nodeId}
+          onChange={(e) => {
+            const nodeId = e.target.value;
+            if (nodeId !== beat.nodeId) void run(() => withConfirm((c) => api.moveBeat(beat.id, nodeId, c))).then(() => setMoveKey((k) => k + 1));
+          }}
+        >
           {data.columns.map((c) => (
             <option key={c.node.id} value={c.node.id}>
-              {`${'  '.repeat(c.depth)}${c.node.title}`}
+              {`${'   '.repeat(c.depth)}${c.node.title}${c.node.kind === 'act' ? ' (somewhere in act)' : ''}`}
             </option>
           ))}
         </select>
-      </label>
+      </div>
+      <AutoText id="beat-reader" label="Reader-facing text" value={beat.readerText ?? ''} placeholder="What appears on the reader's board" onSave={(v) => save({ readerText: v || null })} />
+      <AutoText id="beat-note" label="Private note" value={beat.note ?? ''} placeholder="Only you see this" onSave={(v) => save({ note: v || null })} />
+      <button
+        type="button"
+        className="btn btn-secondary btn-danger"
+        onClick={() => {
+          onDeleted();
+          void run(() => withConfirm((c) => api.deleteBeat(beat.id, c)));
+        }}
+      >
+        Delete beat
+      </button>
+    </Sheet>
+  );
+}
 
-      <form onSubmit={save}>
-        <label>
-          Kind
-          <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-            {kindsFor(isCard, kind).map((k) => (
-              <option key={k} value={k}>
-                {kindOptionLabel(k, !isCard)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {kind === 'retire' && (
-          <label>
-            When it retires
-            <select value={retireDisplay} onChange={(e) => setRetireDisplay(e.target.value as typeof retireDisplay)}>
-              {RETIRE_DISPLAYS.map((d) => (
-                <option key={d} value={d}>
-                  {RETIRE_LABEL[d]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          Who learns it
-          <select value={audience} onChange={(e) => setAudience(e.target.value as typeof audience)}>
-            {BEAT_AUDIENCES.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Status
-          <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-            {BEAT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Reader-facing text
-          <textarea value={readerText} onChange={(e) => setReaderText(e.target.value)} rows={3} placeholder="What appears on the reader's board" />
-        </label>
-        <label>
-          Private note
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Only you see this" />
-        </label>
-        <div className="actions">
-          <button type="submit">Save beat</button>
-          <button type="button" className="danger" onClick={onDelete}>
-            Delete beat
-          </button>
-        </div>
-      </form>
-    </aside>
+/** A textarea that saves after a pause in typing, when it loses focus, and when the sheet closes. */
+function AutoText({ id, label, value, placeholder, onSave }: { id: string; label: string; value: string; placeholder: string; onSave: (v: string) => unknown }) {
+  const [text, setText] = useState(value);
+  const saved = useRef(value);
+  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; text: string } | null>(null);
+  const saveRef = useRef(onSave);
+  saveRef.current = onSave;
+
+  const flush = () => {
+    const p = pending.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pending.current = null;
+    const next = p.text.trim();
+    if (next !== saved.current.trim()) {
+      saved.current = next;
+      void saveRef.current(next);
+    }
+  };
+
+  useEffect(() => flush, []); // save anything still waiting when the sheet closes
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <textarea
+        id={id}
+        className="input"
+        rows={3}
+        value={text}
+        placeholder={placeholder}
+        onBlur={flush}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (pending.current) clearTimeout(pending.current.timer);
+          pending.current = { text: e.target.value, timer: setTimeout(flush, TEXT_DELAY) };
+        }}
+      />
+    </div>
   );
 }
