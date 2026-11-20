@@ -121,7 +121,7 @@ export function formatKnown(k: KnownData): string {
   }
   if (k.changes.length) {
     out.push('## New in this part', '');
-    for (const c of k.changes) out.push(`- ${c.kind} ${c.cardName}: "${c.text}" (${c.nodeTitle})`);
+    for (const c of k.changes) out.push(`- ${c.kind} ${c.cardName}${c.text.trim() ? `: "${c.text}"` : ''} (${c.nodeTitle})`);
   }
   return out.join('\n').trimEnd();
 }

@@ -72,6 +72,8 @@ describe('murderboard mcp', () => {
     expect(mid.text).not.toMatch(/Jr\.|misleading|Planted/);
     const end = await call('what_audience_knows', { nodeId: ch[2] });
     expect(end.text).toContain('reframed: "Jr. wrote it"');
+    const first = await call('what_audience_knows', { nodeId: ch[0] });
+    expect(first.text).toContain('- introduce Note (Ch 1)');
   });
 
   it('shows the full card, with fact ids', async () => {
