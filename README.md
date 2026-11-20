@@ -68,11 +68,7 @@ On first run the web page asks you to name a project and creates it with three a
 
 `apps/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. It can't change anything.
 
-In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To use it from another folder:
-
-```bash
-claude mcp add murderboard -- npx --prefix /path/to/murderboard-planning tsx /path/to/murderboard-planning/apps/mcp/src/server.ts
-```
+In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To connect Claude Code from other folders, the Claude desktop app or other MCP clients, see [docs/MCP.md](docs/MCP.md). claude.ai on the web and mobile can't connect yet.
 
 | Tool | What it returns |
 | --- | --- |
@@ -109,7 +105,7 @@ apps/api        small Hono API on loopback only; no auth, it is a local tool
 apps/web        Vite and React UI
 apps/mcp        read-only MCP server for agents, over stdio
 data/           the SQLite working file (data/murderboard.db) lives here and is not committed
-docs/           plan and design notes
+docs/           plan, design notes and how to connect agents (MCP.md)
 ```
 
 The database lives at `data/murderboard.db`. Set `MURDERBOARD_DB` to use a different file.
