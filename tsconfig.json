@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/core" },
     { "path": "apps/api" },
+    { "path": "apps/mcp" },
     { "path": "apps/web" }
   ]
 }

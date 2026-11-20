@@ -64,6 +64,30 @@ On first run the web page asks you to name a project and creates it with three a
 
 `npm run dev` listens on your network. On the same Wi-Fi, open the `Network:` address Vite prints (for example `http://192.168.1.23:5173`), or find your laptop's address with `ipconfig getifaddr en0`. Allow incoming connections if macOS asks. Only the web server is exposed: it forwards `/api` to the API, which stays on loopback. There is no login, so anyone on the same network can open and edit it. On a network you don't trust, use `npm run dev:local`, which serves only this machine.
 
+## Agents (MCP)
+
+`apps/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. It can't change anything.
+
+In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To use it from another folder:
+
+```bash
+claude mcp add murderboard -- npx --prefix /path/to/murderboard-planning tsx /path/to/murderboard-planning/apps/mcp/src/server.ts
+```
+
+| Tool | What it returns |
+| --- | --- |
+| `list_projects` | Projects and ids |
+| `get_outline` | Acts, chapters and scenes with ids, plus every card by type. Start here |
+| `list_cards` | Cards filtered by type or name/alias |
+| `get_card` | One card in full: notes, facts (surface and true), placements, connections, suspicion |
+| `what_audience_knows` | What the reader or protagonist knows by a given act, chapter or scene. Never includes the answer key |
+| `get_chapter_briefing` | The writing briefing for a chapter |
+| `get_beat_plan` | Every beat in story order, with the answer key |
+| `get_timeline` | In-world chronology, public and true versions |
+| `get_continuity_issues` | The app's continuity warnings |
+
+`projectId` can be left out when there is only one project. `MURDERBOARD_DB` works here too.
+
 ## Commands
 
 | Command | What it does |
@@ -74,6 +98,7 @@ On first run the web page asks you to name a project and creates it with three a
 | `npm run typecheck` | TypeScript project build check |
 | `npm run build` | Production build of the web app |
 | `npm run db:generate` | Generate a SQL migration after editing `packages/core/src/schema.ts` |
+| `npm run mcp` | Start the MCP server on stdio (normally your agent starts it) |
 | `npm run db:seed` | Create an empty project if the database has none |
 
 ## Layout
@@ -82,6 +107,7 @@ On first run the web page asks you to name a project and creates it with three a
 packages/core   schema, migrations, database helpers, project logic (shared by everything)
 apps/api        small Hono API on loopback only; no auth, it is a local tool
 apps/web        Vite and React UI
+apps/mcp        read-only MCP server for agents, over stdio
 data/           the SQLite working file (data/murderboard.db) lives here and is not committed
 docs/           plan and design notes
 ```

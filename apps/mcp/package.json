@@ -1,0 +1,14 @@
+{
+  "name": "@murderboard/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@murderboard/core": "*",
+    "zod": "^4.0.0"
+  }
+}
