@@ -29,3 +29,23 @@ export const SUSPICION_LEVELS = ['unsuspected', 'suspected', 'prime_suspect', 'c
 export const SUSPICION_LABEL: Record<SuspicionLevel, string> = { unsuspected: 'Unsuspected', suspected: 'Suspected', prime_suspect: 'Prime suspect', cleared: 'Cleared' };
 
 export const NODE_STATUSES = ['planned', 'drafting', 'drafted', 'published'] as const satisfies readonly NodeStatus[];
+
+/**
+ * The kinds a beat on a card or a fact can take. For a fact, "introduce" and "surface" mean the same thing to the reader, so only
+ * "surface" is offered (labelled Introduce), unless the beat already is an "introduce" one.
+ */
+export const kindsFor = (isCard: boolean, current?: BeatKind): readonly BeatKind[] =>
+  isCard ? BEAT_KINDS : BEAT_KINDS.filter((k) => k !== 'retire' && (k !== 'introduce' || current === 'introduce'));
+
+/** Short name for a chip or list entry. For a fact, "surface" is the moment the reader learns it. */
+export const kindChipLabel = (kind: BeatKind, forFact: boolean): string => (forFact && kind === 'surface' ? 'Introduce' : KIND_LABEL[kind]);
+
+/** What a kind is called in a dropdown. For a fact, "surface" is the moment the reader learns it, which is what "introduce" means for a card. */
+export const kindOptionLabel = (kind: BeatKind, forFact: boolean): string =>
+  forFact && kind === 'surface' ? 'Introduce (reader learns it)' : forFact && kind === 'plant' ? 'Plant (in the prose, unnoticed)' : KIND_LABEL[kind];
+
+/** Suggested section titles; any title works. */
+export const SECTION_TITLES = ['Background', 'Family history', 'Occupation', 'Appearance', 'Personality', 'Relationships', 'Motive', 'Alibi', 'Secrets', 'Location details', 'Provenance'] as const;
+
+/** Suggested labels for the free-form details on an act, chapter or scene; any label works. */
+export const NODE_META_LABELS = ['POV', 'Setting', 'Time of day', 'Weather', 'Characters present', 'Notes'] as const;

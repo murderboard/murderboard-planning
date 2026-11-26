@@ -47,8 +47,8 @@ export function suspicionAt(allNodes: StructureNode[], allCards: Pick<Card, 'id'
 export function getSuspicion(db: Db, projectId: string, scopeNodeId: string | null): SuspicionAt[] {
   const allNodes = db.select().from(nodes).where(eq(nodes.projectId, projectId)).all();
   if (scopeNodeId !== null && !allNodes.some((n) => n.id === scopeNodeId)) throw new NotFoundError('Structure node not found.');
-  const allCards = db.select().from(cards).where(eq(cards.projectId, projectId)).all();
-  const rows = db.select({ s: suspicion }).from(suspicion).innerJoin(cards, eq(suspicion.cardId, cards.id)).where(eq(cards.projectId, projectId)).all().map((r) => r.s);
+  const allCards = db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).all();
+  const rows = db.select({ s: suspicion }).from(suspicion).innerJoin(cards, eq(suspicion.cardId, cards.id)).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).all().map((r) => r.s);
   return suspicionAt(allNodes, allCards, rows, scopeNodeId);
 }
 

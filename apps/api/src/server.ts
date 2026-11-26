@@ -2,12 +2,15 @@ import { serve } from '@hono/node-server';
 import { join, resolve } from 'node:path';
 import { defaultDbPath, openDb } from '@murderboard/core';
 import { createApp } from './app';
+import { createClaudeParser, DEFAULT_IMPORT_MODEL } from './importer';
 
 const dbPath = defaultDbPath();
 const { db } = openDb(dbPath);
 // Generated files land in <repo>/output unless MURDERBOARD_OUTPUT says otherwise.
 const outputDir = resolve(process.env.MURDERBOARD_OUTPUT ?? join(import.meta.dirname, '..', '..', '..', 'output'));
-const app = createApp(db, { outputDir });
+const importModel = process.env.MURDERBOARD_IMPORT_MODEL ?? DEFAULT_IMPORT_MODEL;
+const apiKey = process.env.ANTHROPIC_API_KEY;
+const app = createApp(db, { outputDir, importModel, ...(apiKey ? { parseNote: createClaudeParser(apiKey, importModel) } : {}) });
 
 const port = Number(process.env.PORT ?? 8787);
 

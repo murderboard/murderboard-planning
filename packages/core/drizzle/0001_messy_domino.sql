@@ -1,0 +1,1 @@
+ALTER TABLE `cards` ADD `sections` text DEFAULT '[]' NOT NULL;

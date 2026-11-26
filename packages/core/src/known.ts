@@ -8,7 +8,7 @@
  * What a fact says: its surface text until a reframe or resolve beat reveals more; a beat's own text, when set,
  * wins. The true reading is only ever emitted once a reframe or resolve beat has revealed it.
  */
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Beat } from './beats';
 import type { BoardCardState } from './board';
 import type { Card, Fact } from './cards';
@@ -135,8 +135,8 @@ export function getKnown(db: Db, projectId: string, scopeNodeId: string | null, 
   const view = makeScopeView(allNodes, scopeNodeId);
   const nodeTitle = (id: string) => allNodes.find((n) => n.id === id)?.title ?? '';
 
-  const allCards = db.select().from(cards).where(eq(cards.projectId, projectId)).orderBy(asc(cards.id)).all();
-  const allFacts = db.select({ f: facts }).from(facts).innerJoin(cards, eq(facts.cardId, cards.id)).where(eq(cards.projectId, projectId)).orderBy(asc(facts.position), asc(facts.id)).all().map((r) => r.f);
+  const allCards = db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(cards.id)).all();
+  const allFacts = db.select({ f: facts }).from(facts).innerJoin(cards, eq(facts.cardId, cards.id)).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(facts.position), asc(facts.id)).all().map((r) => r.f);
   const heard: Beat[] = db
     .select({ b: beats })
     .from(beats)

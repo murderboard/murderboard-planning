@@ -143,6 +143,8 @@ export function buildBriefing(db: Db, projectId: string, chapterNodeId: string, 
     if (value) out.push(`**${label}:** ${quote(value)}`);
   }
   if (chapter.turn || chapter.hook || chapter.warmBeat || chapter.antagonistFelt) out.push('');
+  for (const m of chapter.meta) out.push(`**${m.label}:** ${quote(m.value)}`);
+  if (chapter.meta.length > 0) out.push('');
 
   out.push('## The reader knows going in', '');
   out.push(...knownSection(previous ? getKnown(db, projectId, previous.id, 'reader') : null, ctx, 'The reader'));
@@ -222,8 +224,9 @@ function timelineLines(list: TimelineBeat[]): string[] {
 
 export function cardMarkdown(d: CardDetail): string {
   const c = d.card;
-  const out = [`# ${c.name}`, '', GENERATED, '', `${c.type} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
+  const out = [`# ${c.name}`, '', GENERATED, '', `${c.type}${c.hidden ? ' · hidden: not in this story' : ''}${c.culprit ? ' · **culprit**' : ''} · canon: ${c.canonStatus}${c.aliases.length ? ` · also called ${c.aliases.join(', ')}` : ''}`, ''];
   if (c.privateNotes) out.push('## Private notes', '', c.privateNotes.trim(), '');
+  for (const s of c.sections) out.push(`## ${s.title}`, '', s.body.trim(), '');
   out.push('## Facts', '');
   if (d.facts.length === 0) out.push('_None yet._', '');
   d.facts.forEach(({ fact, beats }, i) => {
@@ -262,6 +265,14 @@ function timelineMarkdown(ctx: Ctx): string {
 function answerKeyMarkdown(ctx: Ctx): string {
   const out = ['# Answer key', '', GENERATED, '', '**Spoilers.** Everything the reader is not meant to know yet. Keep this file out of anything you share.', ''];
   let any = false;
+  const culprits = ctx.planner.cards.filter((c) => c.card.culprit);
+  out.push('## The culprit', '');
+  if (culprits.length === 0) out.push('_Not set yet. Mark a card as the culprit in its drawer._', '');
+  else {
+    any = true;
+    for (const { card } of culprits) out.push(`- **${card.name}** (${card.type})`);
+    out.push('');
+  }
   for (const { card, facts } of ctx.planner.cards) {
     const secret = facts.filter((f) => f.trueText || f.tag !== 'true');
     if (secret.length === 0 && !card.privateNotes) continue;
@@ -304,7 +315,8 @@ export function buildExport(db: Db, projectId: string): ExportFile[] {
   const files: ExportFile[] = [{ path: 'project.json', content: projectJson(ctx) }];
 
   const used = new Set<string>();
-  for (const { card } of ctx.planner.cards) {
+  // Hidden cards keep their reference page, marked, so background on people outside this story is still to hand.
+  for (const card of [...ctx.planner.cards.map((c) => c.card), ...ctx.planner.hiddenCards]) {
     const folder = folderFor(card.type);
     let slug = slugify(card.name);
     for (let n = 2; used.has(`${folder}/${slug}`); n++) slug = `${slugify(card.name)}-${n}`;

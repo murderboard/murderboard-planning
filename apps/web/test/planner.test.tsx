@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { addNode, createBeat, createCard, createProject, openDb, type OpenedDb, type StructureNode } from '@murderboard/core';
+import { addNode, createBeat, createCard, createFact, createProject, openDb, type OpenedDb, type StructureNode } from '@murderboard/core';
 import { createApp } from '../../api/src/app';
 import { App } from '../src/App';
 
@@ -12,6 +12,7 @@ let cardId: string;
 let projectId: string;
 
 beforeEach(() => {
+  window.localStorage.clear();
   opened = openDb(':memory:');
   const app = createApp(opened.db);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
@@ -24,15 +25,30 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   opened.close();
 });
 
 const chip = (name: RegExp) => screen.findByRole('button', { name });
+const editor = () => screen.findByLabelText('Beat editor');
+const beatRow = () => opened.db.query.beats.findFirst().sync();
 
-describe('planner UI', () => {
-  it('shows an empty-state when there are no cards, and lets you add one', async () => {
+describe('plan view', () => {
+  it("calls a fact's surface beat 'Introduce' and a card's 'Surface'", async () => {
+    const fact = createFact(opened.db, { cardId, surfaceText: 'Wore a red coat' });
+    createBeat(opened.db, { targetType: 'fact', targetId: fact.id, nodeId: ch[0]!.id, kind: 'surface' });
+    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[1]!.id, kind: 'surface' });
+    render(<App />);
+    expect(await chip(/^Surface Della in Ch 2/)).toBeTruthy();
+    await userEvent.click(await chip(/^Introduce Wore a red coat in Ch 1/));
+    const kinds = within(within(await editor()).getByRole('group', { name: 'Kind' }));
+    expect(kinds.getByRole('button', { name: 'Introduce' }).getAttribute('aria-pressed')).toBe('true');
+    expect(kinds.queryByRole('button', { name: 'Surface' })).toBeNull();
+  });
+
+  it('shows an empty state when there are no cards, and adds one from the quick-add bar', async () => {
     cleanup();
     const other = openDb(':memory:');
     const app = createApp(other.db);
@@ -41,33 +57,59 @@ describe('planner UI', () => {
     addNode(other.db, { projectId: tree.project.id, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: 'Ch 1' });
     render(<App />);
     expect(await screen.findByText(/No cards yet/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Fact' }));
+    expect(screen.getByRole('textbox', { name: /New fact/ })).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', { name: 'Card' }));
     await userEvent.type(screen.getByLabelText('New card name'), 'Theo');
     await userEvent.click(screen.getByRole('button', { name: 'Add card' }));
     expect(await screen.findByRole('grid', { name: 'Beat planner' })).toBeTruthy();
-    expect(screen.getByText('Theo')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Theo' })).toBeTruthy();
     other.close();
   });
 
-  it('adds a beat from a cell and shows it in the grid', async () => {
+  it('shows one card at a time, picked from the chips', async () => {
+    const theo = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' });
+    createFact(opened.db, { cardId: theo.id, surfaceText: 'Owed Della money' });
     render(<App />);
-    await screen.findByRole('grid', { name: 'Beat planner' });
-    await userEvent.selectOptions(screen.getByLabelText('Add beat for Della in Ch 1'), 'introduce');
-    expect(await chip(/Introduce Della in Ch 1 \(planned\)/)).toBeTruthy();
-    expect(await screen.findByLabelText('Beat editor')).toBeTruthy();
+    const cards = within(await screen.findByRole('group', { name: 'Cards' }));
+    expect(cards.getByRole('button', { name: /Della/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('Owed Della money')).toBeNull();
+    await userEvent.click(cards.getByRole('button', { name: /Theo/ }));
+    expect(await screen.findByText('Owed Della money')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Theo' })).toBeTruthy();
   });
 
-  it('moves a beat between chapters from the editor and updates needs-attention', async () => {
+  it('adds a beat from a cell with + and opens it in the beat sheet', async () => {
+    render(<App />);
+    await screen.findByRole('grid', { name: 'Beat planner' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add beat for Della in Ch 1' }));
+    expect(await chip(/Introduce Della in Ch 1 \(planned\)/)).toBeTruthy();
+    expect(await editor()).toBeTruthy();
+  });
+
+  it('moves a beat from the sheet and updates needs-attention', async () => {
     createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[2]!.id, kind: 'introduce' });
     createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
     render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Needs attention: 1' }));
     expect(await screen.findByText(/before it is introduced/)).toBeTruthy();
 
     await userEvent.click(await chip(/Introduce Della in Ch 3/));
-    const editor = await screen.findByLabelText('Beat editor');
-    await userEvent.selectOptions(within(editor).getByLabelText('Move to'), ch[0]!.id);
+    await userEvent.selectOptions(within(await editor()).getByLabelText('Placed in'), ch[0]!.id);
 
     expect(await chip(/Introduce Della in Ch 1/)).toBeTruthy();
-    await waitFor(() => expect(screen.getByText('Nothing looks out of order.')).toBeTruthy());
+    expect(await screen.findByRole('button', { name: 'Needs attention: 0' })).toBeTruthy();
+    expect(screen.getByText('Nothing looks out of order.')).toBeTruthy();
+  });
+
+  it('opens the beat behind a needs-attention item', async () => {
+    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[2]!.id, kind: 'introduce' });
+    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Needs attention: 1' }));
+    await userEvent.click(await screen.findByRole('button', { name: /before it is introduced/ }));
+    expect(within(await editor()).getByRole('heading').textContent).toBe('Card beat');
+    expect(screen.queryByText(/before it is introduced/)).toBeNull();
   });
 
   it('moves a beat by dragging it to another chapter', async () => {
@@ -82,15 +124,14 @@ describe('planner UI', () => {
     expect(await chip(/Introduce Della in Ch 2/)).toBeTruthy();
   });
 
-  it('does not accept a drop on another card\'s row', async () => {
-    const other = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' });
+  it("does not accept a drop on a fact's row", async () => {
+    const fact = createFact(opened.db, { cardId, surfaceText: 'Found at dawn' });
     createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
     const beat = await chip(/Introduce Della in Ch 1/);
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
     fireEvent.dragStart(beat, { dataTransfer });
-    const wrongRow = screen.getByTestId(`cell:card:${other.id}|${ch[1]!.id}`);
-    fireEvent.drop(wrongRow, { dataTransfer });
+    fireEvent.drop(screen.getByTestId(`cell:fact:${fact.id}|${ch[1]!.id}`), { dataTransfer });
     expect(await chip(/Introduce Della in Ch 1/)).toBeTruthy();
   });
 
@@ -99,14 +140,13 @@ describe('planner UI', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<App />);
     await userEvent.click(await chip(/Introduce Della in Ch 1 \(published\)/));
-    const editor = await screen.findByLabelText('Beat editor');
-    await userEvent.selectOptions(within(editor).getByLabelText('Move to'), ch[1]!.id);
+    await userEvent.selectOptions(within(await editor()).getByLabelText('Placed in'), ch[1]!.id);
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(confirm.mock.calls[0]![0]).toMatch(/published/);
     expect(await chip(/Introduce Della in Ch 1 \(published\)/)).toBeTruthy();
 
     confirm.mockReturnValue(true);
-    await userEvent.selectOptions(within(await screen.findByLabelText('Beat editor')).getByLabelText('Move to'), ch[1]!.id);
+    await userEvent.selectOptions(within(await editor()).getByLabelText('Placed in'), ch[1]!.id);
     expect(await chip(/Introduce Della in Ch 2 \(published\)/)).toBeTruthy();
     expect(confirm).toHaveBeenCalledTimes(2);
   });
@@ -115,48 +155,79 @@ describe('planner UI', () => {
     createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce', status: 'drafted' });
     render(<App />);
     await userEvent.click(await chip(/Introduce Della in Ch 1 \(drafted\)/));
-    const editor = await screen.findByLabelText('Beat editor');
-    await userEvent.selectOptions(within(editor).getByLabelText('Move to'), ch[1]!.id);
+    await userEvent.selectOptions(within(await editor()).getByLabelText('Placed in'), ch[1]!.id);
     expect((await screen.findByRole('status')).textContent).toMatch(/prose may need to change/);
   });
 
-  it('edits a beat, including a retire display choice', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
+  it('autosaves beat changes, including a retire display choice and a typed note', async () => {
+    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
-    await userEvent.click(await chip(/Surface Della in Ch 1/));
-    const editor = await screen.findByLabelText('Beat editor');
-    await userEvent.selectOptions(within(editor).getByLabelText('Kind'), 'retire');
-    await userEvent.selectOptions(within(editor).getByLabelText('When it retires'), 'resolved');
-    await userEvent.type(within(editor).getByLabelText('Private note'), 'cleared by alibi');
-    await userEvent.click(within(editor).getByRole('button', { name: 'Save beat' }));
+    await userEvent.click(await chip(/Introduce Della in Ch 1/));
+    const sheet = within(await editor());
+    expect(sheet.queryByRole('button', { name: /^Save/ })).toBeNull();
+    await userEvent.click(within(sheet.getByRole('group', { name: 'Kind' })).getByRole('button', { name: 'Retire' }));
     expect(await chip(/Retire Della in Ch 1/)).toBeTruthy();
-    await waitFor(() => expect(screen.getByLabelText('Beat editor')).toBeTruthy());
-    const beat = opened.db.query.beats.findFirst().sync();
-    expect(beat).toMatchObject({ kind: 'retire', retireDisplay: 'resolved', note: 'cleared by alibi' });
+    await userEvent.click(within(await screen.findByRole('group', { name: 'When it retires' })).getByRole('button', { name: 'Stays, marked resolved' }));
+    await userEvent.click(within(within(await editor()).getByRole('group', { name: 'Status' })).getByRole('button', { name: 'drafted' }));
+    await userEvent.type(within(await editor()).getByLabelText('Private note'), 'cleared by alibi');
+    await waitFor(() => expect(beatRow()).toMatchObject({ kind: 'retire', retireDisplay: 'resolved', status: 'drafted', note: 'cleared by alibi' }), { timeout: 2000 });
   });
 
-  it('adds chapters, reorders, and deletes them (beats move up to the act)', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[1]!.id, kind: 'introduce' });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('saves a note still being typed when the sheet closes', async () => {
+    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
-    await screen.findByRole('grid', { name: 'Beat planner' });
-    await userEvent.click(screen.getAllByRole('button', { name: '+ chapter' })[0]!);
-    expect(await screen.findByText('Chapter 4')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Move Ch 2 later' }));
-    await waitFor(() => {
-      const heads = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
-      expect(heads.findIndex((h) => h.startsWith('Ch 3'))).toBeLessThan(heads.findIndex((h) => h.startsWith('Ch 2')));
+    await userEvent.click(await chip(/Introduce Della in Ch 1/));
+    const sheet = within(await editor());
+    fireEvent.change(sheet.getByLabelText('Reader-facing text'), { target: { value: 'A body in the library' } });
+    await act(async () => {
+      await userEvent.click(sheet.getByRole('button', { name: 'Close editor' }));
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Ch 2' }));
-    expect(await chip(/Introduce Della in Act 1/)).toBeTruthy();
+    expect(screen.queryByLabelText('Beat editor')).toBeNull();
+    await waitFor(() => expect(beatRow()?.readerText).toBe('A body in the library'));
   });
 
-  it('adds a fact under a card', async () => {
+  it('lists every act and chapter across the grid', async () => {
     render(<App />);
     await screen.findByRole('grid', { name: 'Beat planner' });
-    await userEvent.click(screen.getByRole('button', { name: 'Add fact to Della' }));
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(heads).toEqual(['actAct 1', 'chapterCh 1', 'chapterCh 2', 'chapterCh 3', 'actAct 2', 'actAct 3']);
+  });
+
+  it('adds a fact and a private note to the selected card from the quick-add bar', async () => {
+    render(<App />);
+    await screen.findByRole('grid', { name: 'Beat planner' });
+    await userEvent.click(screen.getByRole('button', { name: 'Fact' }));
     await userEvent.type(screen.getByLabelText('New fact for Della'), 'Found at dawn');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText('Found at dawn')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Add fact' }));
+    expect(await screen.findByRole('rowheader', { name: 'Found at dawn' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Note' }));
+    await userEvent.type(screen.getByLabelText('Private note on Della'), 'Owed money');
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await userEvent.type(screen.getByLabelText('Private note on Della'), 'Hated boats');
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await waitFor(() => expect(opened.sqlite.prepare('SELECT private_notes FROM cards WHERE id = ?').get(cardId)).toEqual({ private_notes: 'Owed money\nHated boats' }));
+  });
+});
+
+describe('project switcher', () => {
+  it('creates a project, opens it, and remembers it across a reload', async () => {
+    const view = render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: /Test mystery/ }));
+    const sheet = within(await screen.findByLabelText('Projects'));
+    expect(sheet.getByRole('button', { name: /Test mystery/ }).getAttribute('aria-current')).toBe('true');
+    await userEvent.type(sheet.getByLabelText('New project'), 'Death at Low Tide');
+    await userEvent.click(sheet.getByRole('button', { name: 'Create with three acts' }));
+    expect(await screen.findByText(/No cards yet/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Death at Low Tide/ })).toBeTruthy();
+    expect(screen.queryByLabelText('Projects')).toBeNull();
+
+    view.unmount();
+    render(<App />);
+    expect(await screen.findByRole('button', { name: /Death at Low Tide/ })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: /Death at Low Tide/ }));
+    await userEvent.click(within(await screen.findByLabelText('Projects')).getByRole('button', { name: /Test mystery/ }));
+    expect(await screen.findByRole('button', { name: 'Open Della' })).toBeTruthy();
   });
 });

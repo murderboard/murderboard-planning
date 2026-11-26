@@ -6,7 +6,7 @@ import { BoardCanvas, type BoardSelection } from './BoardCanvas';
 import { CONNECTION_TYPES } from './constants';
 import { OVERVIEW, Scrubber, scopeColumns } from './Scrubber';
 
-export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard: (cardId: string) => void }) {
+export function BoardView({ data, onOpenCard, onPlaceCard }: { data: PlannerData; onOpenCard: (cardId: string) => void; onPlaceCard: (cardId: string) => void }) {
   const projectId = data.project.id;
   const scopes = useMemo(() => scopeColumns(data.columns), [data.columns]);
   const [scope, setScope] = useState<string>(scopes[0]?.node.id ?? OVERVIEW);
@@ -47,7 +47,9 @@ export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard:
   const cardName = (id: string) => data.cards.find((c) => c.card.id === id)?.card.name ?? 'a card';
 
   return (
-    <div className="board-view">
+    <section className="board-view page-section">
+      <h2 className="page-head">Board</h2>
+      <p className="page-lede">What the reader has seen by the end of the chapter.</p>
       <Scrubber
         scopes={scopes}
         value={activeScope}
@@ -56,7 +58,7 @@ export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard:
           setSelection(null);
         }}
         label="Board at"
-        overviewLabel="Overview (full board)"
+        overviewLabel="Overview"
         hint={
           activeScope === OVERVIEW
             ? 'Every card, including ones that leave the board.'
@@ -68,12 +70,12 @@ export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard:
           {error}
         </p>
       )}
-      {scopes.length === 0 && activeScope !== OVERVIEW && <p className="muted">Add a chapter in the planner to pin a board for it.</p>}
-      <div className="layout">
+      {scopes.length === 0 && activeScope !== OVERVIEW && <p className="muted">Add a chapter in Story to pin a board for it.</p>}
+      <div>
         <div>
           {board && (
             <>
-              {board.cards.length === 0 && <p className="muted">Nothing on the board yet at {board.scopeTitle}. Introduce a card at or before this chapter in the planner.</p>}
+              {board.cards.length === 0 && <p className="muted">Nothing on the board yet at {board.scopeTitle}. Introduce a card at or before this chapter.</p>}
               <BoardCanvas
                 board={board}
                 selection={selection}
@@ -91,9 +93,17 @@ export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard:
             </>
           )}
         </div>
-        <div className="side">
+        <div className="board-detail">
           {selectedCard && (
-            <CardPanel card={selectedCard} scopeNodeId={scopeNodeId} columns={data.columns} onReset={() => void act(() => api.unpinCard(projectId, scopeNodeId, selectedCard.card.id))} onOpen={() => onOpenCard(selectedCard.card.id)} />
+            <CardPanel
+              card={selectedCard}
+              facts={revealedFacts(data, selectedCard.card.id, board?.scopeNodeId ?? null)}
+              scopeNodeId={scopeNodeId}
+              columns={data.columns}
+              onReset={() => void act(() => api.unpinCard(projectId, scopeNodeId, selectedCard.card.id))}
+              onOpen={() => onOpenCard(selectedCard.card.id)}
+              onPlace={() => onPlaceCard(selectedCard.card.id)}
+            />
           )}
           {selectedConn && (
             <ConnectionPanel
@@ -110,12 +120,23 @@ export function BoardView({ data, onOpenCard }: { data: PlannerData; onOpenCard:
             />
           )}
           {!selectedCard && !selectedConn && (
-            <p className="muted small">Drag from a card's right dot to another card to connect them. Click a card or a link to edit it.</p>
+            <p className="board-hint">Tap a card to see what's revealed so far. Drag a card to pin it; drag from its right dot to another card to connect them.</p>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
+}
+
+/** The surface text of a card's facts that have reached the reader by this chapter (all of them on the overview). */
+function revealedFacts(data: PlannerData, cardId: string, scopeNodeId: string | null): string[] {
+  const card = data.cards.find((c) => c.card.id === cardId);
+  if (!card) return [];
+  const order = new Map(data.columns.map((c, i) => [c.node.id, i]));
+  const limit = scopeNodeId ? (order.get(scopeNodeId) ?? Infinity) : Infinity;
+  return card.facts
+    .filter((f) => data.beats.some((b) => b.targetType === 'fact' && b.targetId === f.id && ['surface', 'reframe', 'resolve'].includes(b.kind) && (order.get(b.nodeId) ?? Infinity) <= limit))
+    .map((f) => f.surfaceText);
 }
 
 function sourceText(card: BoardCard, scopeNodeId: string | null, columns: PlannerData['columns']): string {
@@ -125,20 +146,40 @@ function sourceText(card: BoardCard, scopeNodeId: string | null, columns: Planne
   return from ? `Following the position pinned at ${from}.` : 'Following the latest chapter position.';
 }
 
-function CardPanel({ card, scopeNodeId, columns, onReset, onOpen }: { card: BoardCard; scopeNodeId: string | null; columns: PlannerData['columns']; onReset: () => void; onOpen: () => void }) {
+function CardPanel({
+  card,
+  facts,
+  scopeNodeId,
+  columns,
+  onReset,
+  onOpen,
+  onPlace,
+}: {
+  card: BoardCard;
+  facts: string[];
+  scopeNodeId: string | null;
+  columns: PlannerData['columns'];
+  onReset: () => void;
+  onOpen: () => void;
+  onPlace: () => void;
+}) {
   return (
-    <aside className="editor" aria-label="Card on board">
-      <h3>{card.card.name}</h3>
-      <p className="muted small">
+    <aside className="card" aria-label="Card on board">
+      <div className="card-kicker">
         {card.card.type} · {card.state === 'active' ? 'on the board' : card.state === 'resolved' ? 'kept, marked resolved' : 'leaves the board'}
-      </p>
-      <p className="small">{sourceText(card, scopeNodeId, columns)}</p>
-      <div className="actions">
-        <button type="button" onClick={onOpen}>
+      </div>
+      <div className="card-title">{card.card.name}</div>
+      <p className="card-body">{facts.length > 0 ? facts.join(' · ') : 'No facts revealed yet.'}</p>
+      <p className="card-meta">{sourceText(card, scopeNodeId, columns)}</p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn-primary" onClick={onOpen}>
           Open card
         </button>
+        <button type="button" className="btn btn-secondary" onClick={onPlace}>
+          Place in plan
+        </button>
         {card.source === 'pinned' && (
-          <button type="button" onClick={onReset}>
+          <button type="button" className="btn btn-ghost" onClick={onReset}>
             Reset to inherited position
           </button>
         )}
@@ -167,8 +208,8 @@ function ConnectionPanel({
   const [label, setLabel] = useState(c.label ?? '');
   const [infer, setInfer] = useState(c.readerShouldInfer);
   return (
-    <aside className="editor" aria-label="Connection">
-      <h3>
+    <aside className="card drawer-form" aria-label="Connection">
+      <h3 className="card-title" style={{ margin: 0 }}>
         {names[0]} → {names[1]}
       </h3>
       <label>
@@ -183,6 +224,7 @@ function ConnectionPanel({
         </select>
       </label>
       <form
+        className="drawer-form"
         onSubmit={(e) => {
           e.preventDefault();
           onSave({ type, label: label.trim() || null, readerShouldInfer: infer });
@@ -206,8 +248,10 @@ function ConnectionPanel({
           <input type="checkbox" checked={infer} onChange={(e) => setInfer(e.target.checked)} /> The reader should work this out themselves
         </label>
         <div className="actions">
-          <button type="submit">Save link</button>
-          <button type="button" className="danger" onClick={onDelete}>
+          <button type="submit" className="btn btn-primary">
+            Save link
+          </button>
+          <button type="button" className="btn btn-secondary btn-danger" onClick={onDelete}>
             Delete link
           </button>
         </div>

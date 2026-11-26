@@ -1,4 +1,4 @@
-import type { Beat, BeatPatch, CardPatch, CreateBeatInput, FactPatch, MoveBeatResult, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
+import type { Beat, BeatPatch, Card, CardPatch, Fact, CreateBeatInput, FactPatch, MoveBeatResult, NodeDeletionImpact, NodeKind, NodePatch, PlannerData, Project, ProjectTree } from '@murderboard/core';
 import type { SuspicionLevel, TimelineEntry } from '@murderboard/core';
 import type { Audience, BoardData, CardDetail, KnownData, CardType, ConnectionPatch, ConnectionType, FactTag } from '@murderboard/core';
 
@@ -41,14 +41,17 @@ export const api = {
   addNode: (projectId: string, input: { parentId: string | null; kind: NodeKind; title: string }) =>
     send('POST', `/api/projects/${projectId}/nodes`, input),
   updateNode: (id: string, patch: NodePatch) => send('PATCH', `/api/nodes/${id}`, patch),
+  moveNode: (id: string, input: { parentId: string | null; beforeId?: string | null }, confirmPublished = false) =>
+    send('POST', `/api/nodes/${id}/move`, { ...input, confirmPublished }),
   reorderNode: (id: string, direction: 'earlier' | 'later') => send('POST', `/api/nodes/${id}/reorder`, { direction }),
+  nodeDeletionImpact: (id: string) => request<{ impact: NodeDeletionImpact }>(`/api/nodes/${id}/deletion-impact`).then((r) => r.impact),
   deleteNode: (id: string, confirmPublished = false) => send('DELETE', `/api/nodes/${id}${confirmQuery(confirmPublished)}`),
 
-  addCard: (projectId: string, input: { type: CardType; name: string }) => send('POST', `/api/projects/${projectId}/cards`, input),
-  updateCard: (id: string, patch: CardPatch) => send('PATCH', `/api/cards/${id}`, patch),
+  addCard: (projectId: string, input: { type: CardType; name: string }) => send<{ card: Card }>('POST', `/api/projects/${projectId}/cards`, input),
+  updateCard: (id: string, patch: CardPatch, confirmPublished = false) => send('PATCH', `/api/cards/${id}${confirmQuery(confirmPublished)}`, patch),
   deleteCard: (id: string, confirmPublished = false) => send('DELETE', `/api/cards/${id}${confirmQuery(confirmPublished)}`),
   addFact: (cardId: string, input: { surfaceText: string; trueText?: string | null; tag?: FactTag }) =>
-    send('POST', `/api/cards/${cardId}/facts`, input),
+    send<{ fact: Fact }>('POST', `/api/cards/${cardId}/facts`, input),
   updateFact: (id: string, patch: FactPatch) => send('PATCH', `/api/facts/${id}`, patch),
   deleteFact: (id: string, confirmPublished = false) => send('DELETE', `/api/facts/${id}${confirmQuery(confirmPublished)}`),
 
@@ -91,7 +94,38 @@ export const api = {
 
   publishChapter: (nodeId: string) => send<{ snapshot: SnapshotSummary; warnings: string[]; files: string[] }>('POST', `/api/nodes/${nodeId}/publish`),
   snapshots: (projectId: string) => request<{ snapshots: SnapshotSummary[] }>(`/api/projects/${projectId}/snapshots`).then((r) => r.snapshots),
+  importStatus: () => request<{ available: boolean; model: string }>('/api/import/status'),
+  importParse: (projectId: string, files: { name: string; text: string }[]) =>
+    send<{ results: ImportParseResult[] }>('POST', `/api/projects/${projectId}/import/parse`, { files }).then((r) => r.results),
+  importApply: (projectId: string, items: ImportItemInput[]) =>
+    send<{ created: number; merged: number; skipped: number; factsAdded: number }>('POST', `/api/projects/${projectId}/import/apply`, { items }),
 };
+
+export interface ImportedFact {
+  surfaceText: string;
+  trueText: string | null;
+  tag: FactTag;
+}
+export interface ImportedCard {
+  type: CardType;
+  name: string;
+  aliases: string[];
+  privateNotes: string | null;
+  sections: { title: string; body: string }[];
+  facts: ImportedFact[];
+}
+export interface ImportParseResult {
+  name: string;
+  cards: (ImportedCard & { match: { id: string; name: string; type: CardType; hidden?: boolean } | null })[];
+  error?: string;
+}
+export interface ImportItemInput extends ImportedCard {
+  action: 'create' | 'merge' | 'skip';
+  mergeIntoId?: string;
+  /** Add a new card hidden: related to the story but not in it. */
+  hidden?: boolean;
+  source?: string;
+}
 
 export interface SnapshotSummary {
   id: string;

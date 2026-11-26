@@ -8,7 +8,8 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 
 Milestones 0 to 6 are in place on `feature/mvp`:
 
-- a Story tab to add, rename, reorder and delete acts, chapters and scenes and edit the details briefings use, plus the beat planner, with a needs-attention list
+- bulk import of existing notes with Claude, reviewed before saving
+- a Story tab to add, rename, delete and drag-and-drop acts, chapters and scenes (a chapter can move into another act, a scene into another chapter; there is also a Move form for phones), and edit the details briefings use, plus free-form labelled details such as POV or setting on any of them, plus the beat planner, with a needs-attention list and filters (hide card types, focus on one card, hide fact rows; your choice is remembered per browser). Cards can also be hidden for good (kept for reference, off the planner, board, known view and published boards, and imported already hidden for people related to a story but not in it)
 - the board, with hand-pinned layouts per chapter
 - "known at chapter" for the reader and the protagonist, and a card drawer
 - publishing: **Publish chapter** (Export tab) freezes the reader's view of the board as a snapshot and saves it as `boards/NN-title.png`, `.svg` and `.json` in the output folder
@@ -19,6 +20,21 @@ Milestones 0 to 6 are in place on `feature/mvp`:
 ### Publishing
 
 A snapshot is built only from what the reader has been shown (names, surface text, revealed connections, suspicion level, pinned positions), never true readings or private notes. It is stored as data, so rearranging the board later does not change a board you already published. Publishing again keeps the old snapshot and takes a new one. Publishing marks that chapter's beats published, so later edits to them ask for confirmation. Images are drawn with `@resvg/resvg-js` and use system fonts (Georgia on a Mac).
+
+### Bulk import
+
+The **Import** tab reads existing notes (markdown or text files, a folder, or pasted text) with Claude and proposes cards, with facts (what the reader sees versus what is really true), aliases and private notes. You review and edit everything, choose create, merge into an existing card or skip for each, and only then is anything saved. It matches existing cards by name or alias, and merging never duplicates a fact.
+
+It needs an Anthropic API key, and the notes' contents are sent to Claude, so it is off until you set one:
+
+```sh
+cp .env.example .env   # then set ANTHROPIC_API_KEY in .env
+npm run dev
+```
+
+`.env` is gitignored. You can also pass it inline: `ANTHROPIC_API_KEY=sk-... npm run dev`.
+
+`MURDERBOARD_IMPORT_MODEL` overrides the model (default `claude-sonnet-5-5`). Limits: 40 notes per run, 60,000 characters each. Descriptive material (background, family history, appearance) becomes titled reference notes on the card, and only discrete clues, claims, alibis and secrets become tracked facts. Cards only for now: it does not place beats, chapters or connections.
 
 ### Interactive board
 
@@ -48,6 +64,26 @@ On first run the web page asks you to name a project and creates it with three a
 
 `npm run dev` listens on your network. On the same Wi-Fi, open the `Network:` address Vite prints (for example `http://192.168.1.23:5173`), or find your laptop's address with `ipconfig getifaddr en0`. Allow incoming connections if macOS asks. Only the web server is exposed: it forwards `/api` to the API, which stays on loopback. There is no login, so anyone on the same network can open and edit it. On a network you don't trust, use `npm run dev:local`, which serves only this machine.
 
+## Agents (MCP)
+
+`apps/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. It can't change anything.
+
+In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To connect Claude Code from other folders, the Claude desktop app or other MCP clients, see [docs/MCP.md](docs/MCP.md). claude.ai on the web and mobile can't connect yet.
+
+| Tool | What it returns |
+| --- | --- |
+| `list_projects` | Projects and ids |
+| `get_outline` | Acts, chapters and scenes with ids, plus every card by type. Start here |
+| `list_cards` | Cards filtered by type or name/alias |
+| `get_card` | One card in full: notes, facts (surface and true), placements, connections, suspicion |
+| `what_audience_knows` | What the reader or protagonist knows by a given act, chapter or scene. Never includes the answer key |
+| `get_chapter_briefing` | The writing briefing for a chapter |
+| `get_beat_plan` | Every beat in story order, with the answer key |
+| `get_timeline` | In-world chronology, public and true versions |
+| `get_continuity_issues` | The app's continuity warnings |
+
+`projectId` can be left out when there is only one project. `MURDERBOARD_DB` works here too.
+
 ## Commands
 
 | Command | What it does |
@@ -58,6 +94,7 @@ On first run the web page asks you to name a project and creates it with three a
 | `npm run typecheck` | TypeScript project build check |
 | `npm run build` | Production build of the web app |
 | `npm run db:generate` | Generate a SQL migration after editing `packages/core/src/schema.ts` |
+| `npm run mcp` | Start the MCP server on stdio (normally your agent starts it) |
 | `npm run db:seed` | Create an empty project if the database has none |
 
 ## Layout
@@ -66,8 +103,9 @@ On first run the web page asks you to name a project and creates it with three a
 packages/core   schema, migrations, database helpers, project logic (shared by everything)
 apps/api        small Hono API on loopback only; no auth, it is a local tool
 apps/web        Vite and React UI
+apps/mcp        read-only MCP server for agents, over stdio
 data/           the SQLite working file (data/murderboard.db) lives here and is not committed
-docs/           plan and design notes
+docs/           plan, design notes and how to connect agents (MCP.md)
 ```
 
 The database lives at `data/murderboard.db`. Set `MURDERBOARD_DB` to use a different file.

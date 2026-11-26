@@ -71,7 +71,7 @@ export function getBoard(db: Db, projectId: string, scopeNodeId: string | null):
   const spans = computeSpans(allNodes);
   const scopeSpan = scope ? spans.get(scope.id) : undefined;
 
-  const allCards = db.select().from(cards).where(eq(cards.projectId, projectId)).orderBy(asc(cards.id)).all();
+  const allCards = db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(cards.id)).all();
   const cardBeats: Beat[] = db
     .select({ beat: beats })
     .from(beats)

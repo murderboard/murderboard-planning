@@ -1,48 +1,128 @@
 import { useMemo, useState } from 'react';
-import type { Beat, BeatKind, PlannerCard, PlannerColumn, PlannerData } from '@murderboard/core';
-import { BEAT_KINDS, KIND_LABEL } from './constants';
-
-export interface PlannerHandlers {
-  onAddBeat: (targetType: 'card' | 'fact', targetId: string, nodeId: string, kind: BeatKind) => void;
-  onMoveBeat: (beatId: string, nodeId: string) => void;
-  onSelectBeat: (beatId: string) => void;
-  onAddChapter: (actId: string) => void;
-  onReorderNode: (nodeId: string, direction: 'earlier' | 'later') => void;
-  onDeleteNode: (nodeId: string) => void;
-  onAddFact: (cardId: string, surfaceText: string) => void;
-  onOpenCard: (cardId: string) => void;
-}
+import type { Beat, BeatKind, PlannerCard, PlannerData } from '@murderboard/core';
+import { BEAT_KINDS, kindChipLabel } from './constants';
+import { Plus } from './icons';
 
 interface Row {
   key: string;
   targetType: 'card' | 'fact';
   targetId: string;
-  label: string;
-  card: PlannerCard;
+  /** Names the row in labels; the card row shows "Appears" but is named after the card. */
+  name: string;
+  shown: string;
 }
 
 const rowKey = (type: string, id: string) => `${type}:${id}`;
 
-function buildRows(cards: PlannerCard[]): Row[] {
-  return cards.flatMap((pc) => [
-    { key: rowKey('card', pc.card.id), targetType: 'card' as const, targetId: pc.card.id, label: pc.card.name, card: pc },
-    ...pc.facts.map((f) => ({ key: rowKey('fact', f.id), targetType: 'fact' as const, targetId: f.id, label: f.surfaceText, card: pc })),
-  ]);
-}
+/** The default kind a new beat gets from the "+" button: a card is introduced, a fact surfaces (labelled Introduce). */
+const DEFAULT_KIND: Record<'card' | 'fact', BeatKind> = { card: 'introduce', fact: 'surface' };
 
-export function PlannerGrid({
+/**
+ * The plan: one card at a time. Pick it from the chips, then place it and its facts across every act and chapter
+ * in one sideways-scrolling grid.
+ */
+export function PlanView({
   data,
+  card,
   selectedBeatId,
-  flaggedBeatIds,
-  handlers,
+  onSelectCard,
+  onSelectBeat,
+  onAddBeat,
+  onMoveBeat,
+  onOpenCard,
+  onBringBack,
 }: {
   data: PlannerData;
+  card: PlannerCard | null;
   selectedBeatId: string | null;
-  flaggedBeatIds: ReadonlySet<string>;
-  handlers: PlannerHandlers;
+  onSelectCard: (id: string) => void;
+  onSelectBeat: (id: string) => void;
+  onAddBeat: (targetType: 'card' | 'fact', targetId: string, nodeId: string, kind: BeatKind) => void;
+  onMoveBeat: (beatId: string, nodeId: string) => void;
+  onOpenCard: (id: string) => void;
+  onBringBack: (id: string) => void;
+}) {
+  const flagged = useMemo(() => new Set(data.attention.flatMap((a) => a.beatIds)), [data.attention]);
+
+  if (!card) {
+    return (
+      <>
+        <section className="empty-state">
+          <h2 style={{ margin: '0 0 8px' }}>No cards yet</h2>
+          <p className="muted">Add a victim, suspect or piece of evidence in the bar above, then place it chapter by chapter.</p>
+        </section>
+        <HiddenCards data={data} onOpen={onOpenCard} onBringBack={onBringBack} />
+      </>
+    );
+  }
+
+  return (
+    <section aria-label="Plan">
+      <div className="page-section">
+        <h6 className="muted" style={{ margin: '0 0 8px' }}>
+          Cards
+        </h6>
+      </div>
+      <div className="chip-row" style={{ padding: '0 16px 8px' }} role="group" aria-label="Cards">
+        {data.cards.map(({ card: c }) => (
+          <button key={c.id} type="button" className="card-chip" aria-pressed={c.id === card.card.id} onClick={() => onSelectCard(c.id)}>
+            <span className="kicker">{c.type}</span>
+            <span className="card-chip-name">{c.name}</span>
+          </button>
+        ))}
+      </div>
+      <HiddenCards data={data} onOpen={onOpenCard} onBringBack={onBringBack} />
+
+      <div className="plan-head">
+        <div style={{ minWidth: 0 }}>
+          <div className="kicker">
+            {card.card.type}
+            {card.card.culprit && ' · culprit'}
+          </div>
+          <h2>{card.card.name}</h2>
+        </div>
+        <button type="button" className="btn btn-secondary" aria-label={`Open ${card.card.name}`} onClick={() => onOpenCard(card.card.id)}>
+          Open card
+        </button>
+      </div>
+      <p className="plan-hint">Tap + to place this in a chapter. Scroll sideways through the story.</p>
+
+      <PlanGrid data={data} card={card} selectedBeatId={selectedBeatId} flagged={flagged} onSelectBeat={onSelectBeat} onAddBeat={onAddBeat} onMoveBeat={onMoveBeat} />
+
+      <div className="legend" aria-label="Key">
+        {BEAT_KINDS.map((k) => (
+          <span key={k} className={`legend-swatch kind-${k}`}>
+            {k}
+          </span>
+        ))}
+        <span>Dashed border = drafted · double = published</span>
+      </div>
+    </section>
+  );
+}
+
+function PlanGrid({
+  data,
+  card,
+  selectedBeatId,
+  flagged,
+  onSelectBeat,
+  onAddBeat,
+  onMoveBeat,
+}: {
+  data: PlannerData;
+  card: PlannerCard;
+  selectedBeatId: string | null;
+  flagged: ReadonlySet<string>;
+  onSelectBeat: (id: string) => void;
+  onAddBeat: (targetType: 'card' | 'fact', targetId: string, nodeId: string, kind: BeatKind) => void;
+  onMoveBeat: (beatId: string, nodeId: string) => void;
 }) {
   const [dragging, setDragging] = useState<Beat | null>(null);
-  const rows = useMemo(() => buildRows(data.cards), [data.cards]);
+  const rows: Row[] = [
+    { key: rowKey('card', card.card.id), targetType: 'card', targetId: card.card.id, name: card.card.name, shown: 'Appears' },
+    ...card.facts.map((f) => ({ key: rowKey('fact', f.id), targetType: 'fact' as const, targetId: f.id, name: f.surfaceText, shown: f.surfaceText })),
+  ];
   const beatsByCell = useMemo(() => {
     const map = new Map<string, Beat[]>();
     for (const b of data.beats) {
@@ -52,191 +132,106 @@ export function PlannerGrid({
     return map;
   }, [data.beats]);
 
-  if (data.cards.length === 0) {
-    return <p className="muted">No cards yet. Add a victim, suspect or piece of evidence to start planning when it appears.</p>;
-  }
-
-  const style = { gridTemplateColumns: `minmax(180px, 220px) repeat(${data.columns.length}, minmax(120px, 1fr))` };
-
   return (
-    <div className="grid" role="grid" aria-label="Beat planner" style={style}>
-      <div className="corner" role="columnheader" />
-      {data.columns.map((col) => (
-        <ColumnHeader key={col.node.id} col={col} handlers={handlers} siblingCount={siblingCount(data, col)} />
-      ))}
-      {rows.map((row) => (
-        <RowCells
-          key={row.key}
-          row={row}
-          data={data}
-          beatsByCell={beatsByCell}
-          selectedBeatId={selectedBeatId}
-          flaggedBeatIds={flaggedBeatIds}
-          dragging={dragging}
-          setDragging={setDragging}
-          handlers={handlers}
-        />
-      ))}
-    </div>
-  );
-}
-
-function siblingCount(data: PlannerData, col: PlannerColumn): number {
-  return data.columns.filter((c) => c.node.parentId === col.node.parentId && c.node.kind === col.node.kind).length;
-}
-
-function ColumnHeader({ col, handlers, siblingCount: n }: { col: PlannerColumn; handlers: PlannerHandlers; siblingCount: number }) {
-  const { node } = col;
-  return (
-    <div className={`col-head depth-${col.depth}`} role="columnheader">
-      <strong>{node.title}</strong>
-      {node.kind === 'act' ? (
-        <>
-          <span className="muted small">somewhere in the act</span>
-          <button type="button" className="link" onClick={() => handlers.onAddChapter(node.id)}>
-            + chapter
-          </button>
-        </>
-      ) : (
-        <span className="head-actions">
-          <button type="button" className="icon" aria-label={`Move ${node.title} earlier`} disabled={n < 2} onClick={() => handlers.onReorderNode(node.id, 'earlier')}>
-            ‹
-          </button>
-          <button type="button" className="icon" aria-label={`Move ${node.title} later`} disabled={n < 2} onClick={() => handlers.onReorderNode(node.id, 'later')}>
-            ›
-          </button>
-          <button type="button" className="icon" aria-label={`Delete ${node.title}`} onClick={() => handlers.onDeleteNode(node.id)}>
-            ✕
-          </button>
-        </span>
-      )}
-    </div>
-  );
-}
-
-function RowCells({
-  row,
-  data,
-  beatsByCell,
-  selectedBeatId,
-  flaggedBeatIds,
-  dragging,
-  setDragging,
-  handlers,
-}: {
-  row: Row;
-  data: PlannerData;
-  beatsByCell: Map<string, Beat[]>;
-  selectedBeatId: string | null;
-  flaggedBeatIds: ReadonlySet<string>;
-  dragging: Beat | null;
-  setDragging: (b: Beat | null) => void;
-  handlers: PlannerHandlers;
-}) {
-  const isCard = row.targetType === 'card';
-  const kinds = BEAT_KINDS.filter((k) => isCard || k !== 'retire');
-  const canDropHere = (nodeId: string) => !!dragging && rowKey(dragging.targetType, dragging.targetId) === row.key && dragging.nodeId !== nodeId;
-
-  return (
-    <>
-      <div className={`row-label ${isCard ? 'card-row' : 'fact-row'}`} role="rowheader">
-        {isCard ? (
-          <>
-            <button type="button" className="link name" aria-label={`Open ${row.card.card.name}`} onClick={() => handlers.onOpenCard(row.card.card.id)}>
-              <strong>{row.card.card.name}</strong>
-            </button>
-            <span className="muted small">{row.card.card.type}</span>
-            <AddFact onAdd={(text) => handlers.onAddFact(row.card.card.id, text)} cardName={row.card.card.name} />
-          </>
-        ) : (
-          <span className="small">{row.label}</span>
-        )}
+    <div className="plan-scroll">
+      <div className="plan-grid" role="grid" aria-label="Beat planner">
+        <div className="plan-heads" role="row">
+          {data.columns.map(({ node }) => (
+            <div key={node.id} role="columnheader" className={`plan-head-cell${node.kind === 'act' ? ' act' : ''}`}>
+              <span className="kicker">{node.kind}</span>
+              <span className="plan-head-title">{node.title}</span>
+            </div>
+          ))}
+        </div>
+        {rows.map((row) => {
+          const isCard = row.targetType === 'card';
+          const canDropHere = (nodeId: string) => !!dragging && rowKey(dragging.targetType, dragging.targetId) === row.key && dragging.nodeId !== nodeId;
+          return (
+            <div key={row.key} className={`plan-row${isCard ? '' : ' fact'}`} role="row">
+              <div className="plan-row-label" role="rowheader">
+                {row.shown}
+              </div>
+              <div className="plan-cells">
+                {data.columns.map(({ node }) => {
+                  const beats = beatsByCell.get(`${row.key}|${node.id}`) ?? [];
+                  const droppable = canDropHere(node.id);
+                  return (
+                    <div
+                      key={node.id}
+                      role="gridcell"
+                      className={`plan-cell${node.kind === 'act' ? ' act' : ''}${droppable ? ' droppable' : ''}`}
+                      data-testid={`cell:${row.key}|${node.id}`}
+                      onDragOver={(e) => droppable && e.preventDefault()}
+                      onDrop={(e) => {
+                        if (!droppable || !dragging) return;
+                        e.preventDefault();
+                        onMoveBeat(dragging.id, node.id);
+                        setDragging(null);
+                      }}
+                    >
+                      {beats.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          draggable
+                          className={`beat kind-${b.kind} status-${b.status}${b.id === selectedBeatId ? ' selected' : ''}${flagged.has(b.id) ? ' flagged' : ''}`}
+                          aria-label={`${kindChipLabel(b.kind, !isCard)} ${row.name} in ${node.title} (${b.status})`}
+                          aria-pressed={b.id === selectedBeatId}
+                          onClick={() => onSelectBeat(b.id)}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('text/plain', b.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            setDragging(b);
+                          }}
+                          onDragEnd={() => setDragging(null)}
+                        >
+                          {kindChipLabel(b.kind, !isCard)}
+                          {b.status !== 'planned' && <span className="badge">&nbsp;· {b.status}</span>}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="add-beat"
+                        aria-label={`Add beat for ${row.name} in ${node.title}`}
+                        onClick={() => onAddBeat(row.targetType, row.targetId, node.id, DEFAULT_KIND[row.targetType])}
+                      >
+                        <Plus size={18} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      {data.columns.map((col) => {
-        const beats = beatsByCell.get(`${row.key}|${col.node.id}`) ?? [];
-        const droppable = canDropHere(col.node.id);
-        return (
-          <div
-            key={col.node.id}
-            role="gridcell"
-            className={`cell${droppable ? ' droppable' : ''}`}
-            data-testid={`cell:${row.key}|${col.node.id}`}
-            onDragOver={(e) => droppable && e.preventDefault()}
-            onDrop={(e) => {
-              if (!droppable || !dragging) return;
-              e.preventDefault();
-              handlers.onMoveBeat(dragging.id, col.node.id);
-              setDragging(null);
-            }}
-          >
-            {beats.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                draggable
-                className={`beat kind-${b.kind} status-${b.status}${b.id === selectedBeatId ? ' selected' : ''}${flaggedBeatIds.has(b.id) ? ' flagged' : ''}`}
-                aria-label={`${KIND_LABEL[b.kind]} ${row.label} in ${col.node.title} (${b.status})`}
-                aria-pressed={b.id === selectedBeatId}
-                onClick={() => handlers.onSelectBeat(b.id)}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('text/plain', b.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  setDragging(b);
-                }}
-                onDragEnd={() => setDragging(null)}
-              >
-                {KIND_LABEL[b.kind]}
-                {b.status !== 'planned' && <span className="badge">{b.status}</span>}
-              </button>
-            ))}
-            <select
-              className="add-beat"
-              aria-label={`Add beat for ${row.label} in ${col.node.title}`}
-              value=""
-              onChange={(e) => e.target.value && handlers.onAddBeat(row.targetType, row.targetId, col.node.id, e.target.value as BeatKind)}
-            >
-              <option value="">+</option>
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          </div>
-        );
-      })}
-    </>
+    </div>
   );
 }
 
-function AddFact({ onAdd, cardName }: { onAdd: (text: string) => void; cardName: string }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  if (!open) {
-    return (
-      <button type="button" className="link" onClick={() => setOpen(true)} aria-label={`Add fact to ${cardName}`}>
-        + fact
-      </button>
-    );
-  }
+/** Cards kept for reference but left out of this story. They stay off the plan, board and published boards until brought back. */
+function HiddenCards({ data, onOpen, onBringBack }: { data: PlannerData; onOpen: (id: string) => void; onBringBack: (id: string) => void }) {
+  const cards = data.hiddenCards;
+  if (cards.length === 0) return null;
   return (
-    <form
-      className="inline-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!text.trim()) return;
-        onAdd(text);
-        setText('');
-        setOpen(false);
-      }}
-    >
-      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="What the reader sees" aria-label={`New fact for ${cardName}`} />
-      <button type="submit" disabled={!text.trim()}>
-        Add
-      </button>
-      <button type="button" className="link" onClick={() => setOpen(false)}>
-        Cancel
-      </button>
-    </form>
+    <details className="hidden-cards">
+      <summary>
+        Hidden cards <span className="tag tag-neutral">{cards.length}</span>
+      </summary>
+      <p className="muted small">Kept for reference, but not in this story: not on the plan, board or published boards.</p>
+      <ul>
+        {cards.map((c) => (
+          <li key={c.id}>
+            <button type="button" className="link" aria-label={`Open hidden card ${c.name}`} onClick={() => onOpen(c.id)}>
+              {c.name}
+            </button>
+            <span className="muted small">{c.type}</span>
+            <button type="button" className="btn btn-ghost" aria-label={`Bring back ${c.name}`} onClick={() => onBringBack(c.id)}>
+              Bring back
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

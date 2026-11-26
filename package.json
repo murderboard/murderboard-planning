@@ -17,6 +17,7 @@
     "build": "npm run build -w @murderboard/web",
     "typecheck": "tsc -b",
     "test": "vitest run",
+    "mcp": "npm run start --silent -w @murderboard/mcp",
     "db:generate": "npm run db:generate -w @murderboard/core",
     "db:seed": "npm run db:seed -w @murderboard/core"
   },

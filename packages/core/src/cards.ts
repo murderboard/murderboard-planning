@@ -13,6 +13,7 @@ import {
   facts,
   projects,
   type CanonStatus,
+  type CardSection,
   type CardType,
   type FactTag,
 } from './schema';
@@ -51,10 +52,28 @@ export interface CardPatch {
   privateNotes?: string | null;
   image?: string | null;
   aliases?: string[];
+  sections?: CardSection[];
+  culprit?: boolean;
+  /** Hide the card from this story (or bring it back). Hiding a card readers have already seen needs `confirmPublished`. */
+  hidden?: boolean;
   canonStatus?: CanonStatus;
 }
 
-export function updateCard(db: Db, id: string, patch: CardPatch): Card {
+const MAX_SECTIONS = 20;
+
+/** Trim sections, drop empty ones, and give an untitled one the title "Notes". */
+export function cleanSections(input: unknown): CardSection[] {
+  if (!Array.isArray(input) || input.some((s) => typeof s !== 'object' || s === null || typeof (s as CardSection).body !== 'string' || ((s as CardSection).title !== undefined && typeof (s as CardSection).title !== 'string'))) {
+    throw new ValidationError('"sections" must be a list of { title, body } text.');
+  }
+  const out = (input as CardSection[])
+    .map((s) => ({ title: (s.title ?? '').trim().slice(0, 80) || 'Notes', body: s.body.replace(/\r\n/g, '\n').trim().slice(0, 20000) }))
+    .filter((s) => s.body);
+  if (out.length > MAX_SECTIONS) throw new ValidationError(`A card can have at most ${MAX_SECTIONS} sections.`);
+  return out;
+}
+
+export function updateCard(db: Db, id: string, patch: CardPatch, opts: { confirmPublished?: boolean } = {}): Card {
   const existing = getCard(db, id);
   const set: Partial<typeof cards.$inferInsert> = {};
   if (patch.name !== undefined) set.name = requireText(patch.name, 'name');
@@ -71,6 +90,22 @@ export function updateCard(db: Db, id: string, patch: CardPatch): Card {
       throw new ValidationError('"aliases" must be a list of text.');
     }
     set.aliases = patch.aliases.map((a) => a.trim()).filter(Boolean);
+  }
+  if (patch.sections !== undefined) set.sections = cleanSections(patch.sections);
+  if (patch.hidden !== undefined) {
+    if (typeof patch.hidden !== 'boolean') throw new ValidationError('"hidden" must be true or false.');
+    if (patch.hidden && !existing.hidden && !opts.confirmPublished) {
+      const factIds = db.select({ id: facts.id }).from(facts).where(eq(facts.cardId, id)).all().map((f) => f.id);
+      const published = beatsForTargets(db, id, factIds).filter((b) => b.status === 'published').length;
+      if (published > 0) {
+        throw new ConfirmationRequiredError(`${published} published beat${published === 1 ? '' : 's'} involve "${existing.name}". Readers have already seen ${published === 1 ? 'it' : 'them'}, and hiding the card leaves it off boards you publish from now on.`);
+      }
+    }
+    set.hidden = patch.hidden;
+  }
+  if (patch.culprit !== undefined) {
+    if (typeof patch.culprit !== 'boolean') throw new ValidationError('"culprit" must be true or false.');
+    set.culprit = patch.culprit;
   }
   for (const key of ['privateNotes', 'image'] as const) {
     const v = patch[key];

@@ -210,3 +210,35 @@ describe('writeExport', () => {
     expect(() => writeExport([{ path: '/etc/evil.md', content: 'x' }], dir())).toThrow(ValidationError);
   });
 });
+
+describe('card sections', () => {
+  it('are validated, cleaned and appear on the card page but not in the answer key', () => {
+    const { theo } = story();
+    updateCard(db(), theo.id, { sections: [{ title: ' Family history ', body: ' Old money. ' }, { title: '', body: 'Loose text' }, { title: 'Empty', body: '   ' }] });
+    expect(() => updateCard(db(), theo.id, { sections: 'nope' as never })).toThrow(ValidationError);
+    expect(() => updateCard(db(), theo.id, { sections: Array.from({ length: 21 }, (_, i) => ({ title: `T${i}`, body: 'x' })) })).toThrow(ValidationError);
+    const files = buildExport(db(), f.projectId);
+    const page = files.find((x) => x.path === 'bible/characters/theo-thomas.md')!.content;
+    expect(page).toContain('## Family history\n\nOld money.');
+    expect(page).toContain('## Notes\n\nLoose text');
+    expect(page).not.toContain('## Empty');
+    expect(files.find((x) => x.path === 'bible/answer-key.md')!.content).not.toContain('Old money');
+  });
+});
+
+describe('culprit', () => {
+  it('is validated, listed first in the answer key and marked on the card page', () => {
+    const { theo } = story();
+    expect(() => updateCard(db(), theo.id, { culprit: 'yes' as never })).toThrow(ValidationError);
+    let files = buildExport(db(), f.projectId);
+    expect(files.find((x) => x.path === 'bible/answer-key.md')!.content).toContain('## The culprit\n\n_Not set yet.');
+    updateCard(db(), theo.id, { culprit: true });
+    files = buildExport(db(), f.projectId);
+    const key = files.find((x) => x.path === 'bible/answer-key.md')!.content;
+    expect(key).toContain('## The culprit\n\n- **Theo Thomas** (suspect)');
+    expect(key.indexOf('## The culprit')).toBeLessThan(key.indexOf('## Theo Thomas'));
+    expect(files.find((x) => x.path === 'bible/characters/theo-thomas.md')!.content).toContain('suspect · **culprit** · canon: current');
+    updateCard(db(), theo.id, { culprit: false });
+    expect(buildExport(db(), f.projectId).find((x) => x.path === 'bible/answer-key.md')!.content).toContain('_Not set yet.');
+  });
+});

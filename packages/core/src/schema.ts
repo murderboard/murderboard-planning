@@ -120,6 +120,12 @@ export const projects = sqliteTable('projects', {
 });
 
 /** The structure tree: act -> chapter -> optional scene. */
+/** A labelled detail on an act, chapter or scene, e.g. POV: Della. Author-only. */
+export interface NodeMetaField {
+  label: string;
+  value: string;
+}
+
 export const nodes = sqliteTable(
   'nodes',
   {
@@ -145,6 +151,8 @@ export const nodes = sqliteTable(
     hook: text('hook'),
     warmBeat: text('warm_beat'),
     antagonistFelt: text('antagonist_felt'),
+    /** Free-form labelled details (POV, setting, time of day...). */
+    meta: text('meta', { mode: 'json' }).$type<NodeMetaField[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -152,6 +160,12 @@ export const nodes = sqliteTable(
 );
 
 /** Anything that can sit on the board. */
+/** A titled block of author-only reference text on a card, e.g. "Family history" or "Background". */
+export interface CardSection {
+  title: string;
+  body: string;
+}
+
 export const cards = sqliteTable(
   'cards',
   {
@@ -165,7 +179,13 @@ export const cards = sqliteTable(
     aliases: text('aliases', { mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Private: never included in reader-facing output. */
     privateNotes: text('private_notes'),
+    /** Private: longer reference write-ups (background, family, appearance). Never part of reader-facing output. */
+    sections: text('sections', { mode: 'json' }).$type<CardSection[]>().notNull().default([]),
     image: text('image'),
+    /** Private: this is who did it (an accomplice counts too). Only the answer key and bible pages say so. */
+    /** Kept for reference but left out of this story: not in the planner, board, reader views or briefings. */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    culprit: integer('culprit', { mode: 'boolean' }).notNull().default(false),
     canonStatus: text('canon_status', { enum: CANON_STATUSES }).notNull().default('current'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
