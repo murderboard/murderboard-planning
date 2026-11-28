@@ -39,6 +39,7 @@ function folderFor(type: Card['type']): string {
   if (type === 'victim' || type === 'suspect' || type === 'poi' || type === 'witness') return 'characters';
   if (type === 'evidence') return 'evidence';
   if (type === 'location') return 'locations';
+  if (type === 'finding') return 'findings';
   return 'other';
 }
 

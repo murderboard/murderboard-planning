@@ -40,6 +40,7 @@ import {
   deleteBeat,
   deleteCard,
   deleteFact,
+  promoteFact,
   deleteNode,
   nodeDeletionImpact,
   getPlanner,
@@ -133,6 +134,11 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
   });
   app.patch('/api/facts/:id', async (c) => c.json({ fact: updateFact(db, c.req.param('id'), (await readBody(c)) as never) }));
   app.delete('/api/facts/:id', (c) => c.json(deleteFact(db, c.req.param('id'), { confirmPublished: confirmed(c) })));
+  app.post('/api/facts/:id/promote', async (c) => {
+    const b = await readBody(c);
+    const name = typeof b.name === 'string' ? b.name : undefined;
+    return c.json(promoteFact(db, c.req.param('id'), { name, type: b.type as never, confirmPublished: confirmed(c, b) }), 201);
+  });
 
   // Beats
   app.post('/api/beats', async (c) => c.json({ beat: createBeat(db, (await readBody(c)) as never) }, 201));

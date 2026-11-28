@@ -45,7 +45,7 @@ The design rests on one rule: **timing lives only in beats.** Everything else (b
 | --- | --- |
 | Project | One mystery (a volume). Holds the structure, cards and settings. |
 | Structure node | A tree of act, then chapter, then optional scene. Custom per project, defaulting to three acts. Chapters are added under acts as you narrow down. |
-| Card | Anything on the board: victim, suspect, person of interest, evidence, location, event. Has a type, name, private notes and an optional image. |
+| Card | Anything on the board: victim, suspect, person of interest, evidence, location, event, finding. Has a type, name, private notes and an optional image. A **finding** is a discovery big enough to sit on the board in its own right (a secret, a revelation); any fact can be turned into one, taking its beats with it and keeping a connection back to the card it came from. |
 | Fact | One atomic piece of information on a card, with a **surface** reading (what the reader thinks it means) and a **true** reading (what it actually means). Tagged true, red herring or misleading. |
 | Beat | A placement of a fact or card at a structure node: **introduce, plant, surface, reframe, resolve, retire**. Each has an audience (reader, protagonist or both) and a status (planned, drafted, published). |
 | Connection | A typed, labeled link between two cards (implicates, alibi, contradicts, found at), with its own reveal beat and a flag for "reader should infer." |

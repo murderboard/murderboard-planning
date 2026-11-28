@@ -210,6 +210,30 @@ describe('plan view', () => {
   });
 });
 
+describe('facts on the plan', () => {
+  it('adds a fact from the row at the end of the plan, and keeps the field ready for the next one', async () => {
+    render(<App />);
+    await screen.findByRole('grid', { name: 'Beat planner' });
+    const field = screen.getByLabelText('New fact on the plan for Della');
+    await userEvent.type(field, 'Found at dawn{Enter}');
+    expect(await screen.findByRole('rowheader', { name: 'Found at dawn' })).toBeTruthy();
+    expect(screen.getByLabelText('New fact on the plan for Della')).toHaveProperty('value', '');
+    await userEvent.type(screen.getByLabelText('New fact on the plan for Della'), 'Wore a red coat');
+    await userEvent.click(screen.getByRole('button', { name: 'Add fact to Della' }));
+    expect(await screen.findByRole('rowheader', { name: 'Wore a red coat' })).toBeTruthy();
+  });
+
+  it('opens the card drawer at a fact when its header is tapped', async () => {
+    createFact(opened.db, { cardId, surfaceText: 'Wore a red coat' });
+    createFact(opened.db, { cardId, surfaceText: 'Owed money' });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit fact: Owed money' }));
+    const drawer = await screen.findByLabelText('Card drawer');
+    expect(await within(drawer).findByRole('form', { name: 'Fact: Owed money' })).toBeTruthy();
+    expect(within(drawer).queryByRole('form', { name: 'Fact: Wore a red coat' })).toBeNull();
+  });
+});
+
 describe('project switcher', () => {
   it('creates a project, opens it, and remembers it across a reload', async () => {
     const view = render(<App />);

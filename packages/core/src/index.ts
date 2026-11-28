@@ -6,6 +6,7 @@ export * from './positions';
 export * from './projects';
 export * from './structure';
 export * from './cards';
+export * from './promote';
 export * from './beats';
 export * from './continuity';
 export * from './planner';

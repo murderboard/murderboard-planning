@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Beat, BeatKind, PlannerCard, PlannerData } from '@murderboard/core';
 import { BEAT_KINDS, kindChipLabel } from './constants';
-import { Plus } from './icons';
+import { Maximize, Pencil, Plus } from './icons';
 
 interface Row {
   key: string;
@@ -10,6 +10,9 @@ interface Row {
   /** Names the row in labels; the card row shows "Appears" but is named after the card. */
   name: string;
   shown: string;
+  /** Facts only: the fact behind the row, for its number and badges. */
+  fact?: PlannerCard['facts'][number];
+  index?: number;
 }
 
 const rowKey = (type: string, id: string) => `${type}:${id}`;
@@ -30,6 +33,7 @@ export function PlanView({
   onAddBeat,
   onMoveBeat,
   onOpenCard,
+  onAddFact,
   onBringBack,
 }: {
   data: PlannerData;
@@ -39,7 +43,8 @@ export function PlanView({
   onSelectBeat: (id: string) => void;
   onAddBeat: (targetType: 'card' | 'fact', targetId: string, nodeId: string, kind: BeatKind) => void;
   onMoveBeat: (beatId: string, nodeId: string) => void;
-  onOpenCard: (id: string) => void;
+  onOpenCard: (id: string, factId?: string) => void;
+  onAddFact: (cardId: string, text: string) => Promise<void>;
   onBringBack: (id: string) => void;
 }) {
   const flagged = useMemo(() => new Set(data.attention.flatMap((a) => a.beatIds)), [data.attention]);
@@ -80,14 +85,29 @@ export function PlanView({
             {card.card.culprit && ' · culprit'}
           </div>
           <h2>{card.card.name}</h2>
+          <p className="plan-stats">{cardStats(card)}</p>
         </div>
-        <button type="button" className="btn btn-secondary" aria-label={`Open ${card.card.name}`} onClick={() => onOpenCard(card.card.id)}>
-          Open card
+        <button type="button" className="btn btn-cta" aria-label={`Open ${card.card.name}`} onClick={() => onOpenCard(card.card.id)}>
+          <Maximize />
+          <span className="btn-cta-text">
+            Open card
+            <span className="btn-cta-sub">Details, facts &amp; notes</span>
+          </span>
         </button>
       </div>
-      <p className="plan-hint">Tap + to place this in a chapter. Scroll sideways through the story.</p>
+      <p className="plan-hint">Tap + to place this in a chapter. Tap a fact to edit it. Scroll sideways through the story.</p>
 
-      <PlanGrid data={data} card={card} selectedBeatId={selectedBeatId} flagged={flagged} onSelectBeat={onSelectBeat} onAddBeat={onAddBeat} onMoveBeat={onMoveBeat} />
+      <PlanGrid
+        data={data}
+        card={card}
+        selectedBeatId={selectedBeatId}
+        flagged={flagged}
+        onSelectBeat={onSelectBeat}
+        onAddBeat={onAddBeat}
+        onMoveBeat={onMoveBeat}
+        onOpenFact={(factId) => onOpenCard(card.card.id, factId)}
+        onAddFact={(text) => onAddFact(card.card.id, text)}
+      />
 
       <div className="legend" aria-label="Key">
         {BEAT_KINDS.map((k) => (
@@ -109,6 +129,8 @@ function PlanGrid({
   onSelectBeat,
   onAddBeat,
   onMoveBeat,
+  onOpenFact,
+  onAddFact,
 }: {
   data: PlannerData;
   card: PlannerCard;
@@ -117,11 +139,13 @@ function PlanGrid({
   onSelectBeat: (id: string) => void;
   onAddBeat: (targetType: 'card' | 'fact', targetId: string, nodeId: string, kind: BeatKind) => void;
   onMoveBeat: (beatId: string, nodeId: string) => void;
+  onOpenFact: (factId: string) => void;
+  onAddFact: (text: string) => Promise<void>;
 }) {
   const [dragging, setDragging] = useState<Beat | null>(null);
   const rows: Row[] = [
     { key: rowKey('card', card.card.id), targetType: 'card', targetId: card.card.id, name: card.card.name, shown: 'Appears' },
-    ...card.facts.map((f) => ({ key: rowKey('fact', f.id), targetType: 'fact' as const, targetId: f.id, name: f.surfaceText, shown: f.surfaceText })),
+    ...card.facts.map((f, index) => ({ key: rowKey('fact', f.id), targetType: 'fact' as const, targetId: f.id, name: f.surfaceText, shown: f.surfaceText, fact: f, index })),
   ];
   const beatsByCell = useMemo(() => {
     const map = new Map<string, Beat[]>();
@@ -148,8 +172,20 @@ function PlanGrid({
           const canDropHere = (nodeId: string) => !!dragging && rowKey(dragging.targetType, dragging.targetId) === row.key && dragging.nodeId !== nodeId;
           return (
             <div key={row.key} className={`plan-row${isCard ? '' : ' fact'}`} role="row">
-              <div className="plan-row-label" role="rowheader">
-                {row.shown}
+              <div className="plan-row-label" role="rowheader" aria-label={row.name}>
+                {row.fact ? (
+                  <button type="button" className="plan-fact" aria-label={`Edit fact: ${row.name}`} onClick={() => onOpenFact(row.targetId)}>
+                    <span className="plan-fact-num">{(row.index ?? 0) + 1}</span>
+                    <span className="plan-fact-text">{row.shown}</span>
+                    {row.fact.trueText && <span className="fact-badge fact-badge-twist">twist</span>}
+                    {row.fact.tag !== 'true' && <span className="fact-badge">{row.fact.tag.replace('_', ' ')}</span>}
+                    <span className="plan-fact-edit">
+                      <Pencil />
+                    </span>
+                  </button>
+                ) : (
+                  row.shown
+                )}
               </div>
               <div className="plan-cells">
                 {data.columns.map(({ node }) => {
@@ -205,7 +241,45 @@ function PlanGrid({
           );
         })}
       </div>
+      <AddFactRow cardName={card.card.name} onAdd={onAddFact} />
     </div>
+  );
+}
+
+/** "3 facts · 2 notes", so it's clear there's more inside the card than the grid shows. */
+function cardStats(card: PlannerCard): string {
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const parts = [n(card.facts.length, 'fact'), n(card.card.sections.length, 'reference note')];
+  if (card.card.aliases.length > 0) parts.push(`aka ${card.card.aliases.join(', ')}`);
+  return parts.join(' · ');
+}
+
+/** The last row of the plan: type a fact and it joins the list, ready to place. Stays focused for the next one. */
+function AddFactRow({ cardName, onAdd }: { cardName: string; onAdd: (text: string) => Promise<void> }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="plan-add-fact"
+      aria-label={`Add a fact to ${cardName}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim() || busy) return;
+        setBusy(true);
+        void onAdd(text.trim()).finally(() => {
+          setBusy(false);
+          setText('');
+        });
+      }}
+    >
+      <span className="plan-fact-num plan-add-fact-icon" aria-hidden="true">
+        <Plus size={16} />
+      </span>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a fact: what the reader sees…" aria-label={`New fact on the plan for ${cardName}`} />
+      <button type="submit" className="btn btn-primary" aria-label={`Add fact to ${cardName}`} disabled={!text.trim() || busy}>
+        Add fact
+      </button>
+    </form>
   );
 }
 

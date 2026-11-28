@@ -54,6 +54,8 @@ export const api = {
     send<{ fact: Fact }>('POST', `/api/cards/${cardId}/facts`, input),
   updateFact: (id: string, patch: FactPatch) => send('PATCH', `/api/facts/${id}`, patch),
   deleteFact: (id: string, confirmPublished = false) => send('DELETE', `/api/facts/${id}${confirmQuery(confirmPublished)}`),
+  /** Turn a fact into its own card (a finding), linked back to the card it came from. */
+  promoteFact: (id: string, confirmPublished = false) => send<{ card: Card; connection: { id: string } }>('POST', `/api/facts/${id}/promote${confirmQuery(confirmPublished)}`, {}),
 
   addBeat: (input: CreateBeatInput) => send<{ beat: Beat }>('POST', '/api/beats', input),
   updateBeat: (id: string, patch: BeatPatch, confirmPublished = false) =>

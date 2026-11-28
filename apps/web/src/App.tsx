@@ -153,6 +153,7 @@ function Workspace({
   const [selectedCardId, setSelectedCardId] = useState<string | null>(data.cards[0]?.card.id ?? null);
   const [selectedBeatId, setSelectedBeatId] = useState<string | null>(null);
   const [drawerCardId, setDrawerCardId] = useState<string | null>(null);
+  const [drawerFactId, setDrawerFactId] = useState<string | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [attnOpen, setAttnOpen] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
@@ -177,8 +178,10 @@ function Workspace({
     [reload],
   );
 
-  const openCard = (id: string) => {
+  /** Open a card's drawer, optionally with one of its facts already expanded. */
+  const openCard = (id: string, factId?: string) => {
     setSelectedBeatId(null);
+    setDrawerFactId(factId ?? null);
     setDrawerCardId(id);
   };
   const selectBeat = (id: string | null) => {
@@ -278,6 +281,7 @@ function Workspace({
               onAddBeat={addBeat}
               onMoveBeat={(beatId, nodeId) => void act(() => withConfirm((c) => api.moveBeat(beatId, nodeId, c)))}
               onOpenCard={openCard}
+              onAddFact={(cardId, text) => act(() => api.addFact(cardId, { surfaceText: text }))}
               onBringBack={(id) => void act(() => api.updateCard(id, { hidden: false }))}
             />
           )}
@@ -317,8 +321,13 @@ function Workspace({
         <CardDrawer
           key={drawerCardId}
           cardId={drawerCardId}
+          initialFactId={drawerFactId}
           onClose={() => setDrawerCardId(null)}
           onChanged={reload}
+          onOpenCard={(id) => {
+            setSelectedCardId(id);
+            openCard(id);
+          }}
           nodes={data.columns.map((c) => ({ id: c.node.id, title: c.node.title, kind: c.node.kind, depth: c.depth }))}
         />
       )}

@@ -47,6 +47,21 @@ describe('planner api', () => {
     expect(planner.attention).toEqual([]);
   });
 
+  it('promotes a fact to its own finding card, asking first when readers have seen it', async () => {
+    const { pid, ch1, card } = await setup();
+    const fact = (await call<{ fact: { id: string } }>('POST', `/api/cards/${card.id}/facts`, { surfaceText: 'Was using again' })).body.fact;
+    await call('POST', '/api/beats', { targetType: 'fact', targetId: fact.id, nodeId: ch1.id, kind: 'surface', status: 'published' });
+    const refused = await call<{ code: string }>('POST', `/api/facts/${fact.id}/promote`, {});
+    expect(refused.status).toBe(409);
+    const ok = await call<{ card: Card; connection: { toCardId: string } }>('POST', `/api/facts/${fact.id}/promote?confirmPublished=true`, {});
+    expect(ok.status).toBe(201);
+    expect(ok.body.card).toMatchObject({ type: 'finding', name: 'Was using again' });
+    expect(ok.body.connection.toCardId).toBe(card.id);
+    const planner = (await call<PlannerData>('GET', `/api/projects/${pid}/planner`)).body;
+    expect(planner.cards.find((c) => c.card.id === ok.body.card.id)!.facts.map((x) => x.id)).toEqual([fact.id]);
+    expect((await call('POST', '/api/facts/nope/promote', {})).status).toBe(404);
+  });
+
   it('returns 409 for a published beat until confirmed', async () => {
     const { ch1, ch2, card } = await setup();
     const beat = (await call<{ beat: Beat }>('POST', '/api/beats', { targetType: 'card', targetId: card.id, nodeId: ch1.id, kind: 'introduce', status: 'published' })).body.beat;

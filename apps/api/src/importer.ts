@@ -43,7 +43,7 @@ const TOOL = {
         items: {
           type: 'object',
           properties: {
-            type: { type: 'string', enum: ['victim', 'suspect', 'poi', 'witness', 'evidence', 'location', 'event', 'other'] },
+            type: { type: 'string', enum: ['victim', 'suspect', 'poi', 'witness', 'evidence', 'location', 'event', 'finding', 'other'] },
             name: { type: 'string' },
             aliases: { type: 'array', items: { type: 'string' } },
             private_notes: { type: 'string' },

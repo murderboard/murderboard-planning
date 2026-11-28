@@ -78,3 +78,17 @@ export const TriangleAlert = ({ size = 16 }: P) => (
     <path d="M12 17h.01" />
   </Icon>
 );
+export const Maximize = ({ size = 18 }: P) => (
+  <Icon size={size}>
+    <path d="M15 3h6v6" />
+    <path d="M9 21H3v-6" />
+    <path d="m21 3-7 7" />
+    <path d="m3 21 7-7" />
+  </Icon>
+);
+export const Pencil = ({ size = 16 }: P) => (
+  <Icon size={size}>
+    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+    <path d="m15 5 4 4" />
+  </Icon>
+);

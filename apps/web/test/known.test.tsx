@@ -13,6 +13,7 @@ let noteId: string;
 let factId: string;
 
 beforeEach(() => {
+  window.localStorage.clear();
   opened = openDb(':memory:');
   const app = createApp(opened.db);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
@@ -114,11 +115,14 @@ describe('card drawer', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
     return screen.findByLabelText('Card drawer');
   };
+  /** Facts start folded into a summary row; open one by its row. */
+  const expandFact = async (drawer: HTMLElement, text: RegExp) => userEvent.click(await within(drawer).findByRole('button', { name: text, expanded: false }));
 
   it('opens from the planner with private fields, the beat timeline and facts', async () => {
     const drawer = await openDrawerFromPlanner();
     const details = await within(drawer).findByRole('form', { name: 'Card details' });
     expect(within(details).getByLabelText('Name')).toHaveProperty('value', 'Note');
+    await expandFact(drawer, /Written by Victor Sr\./);
     const fact = within(drawer).getByRole('form', { name: /Fact: Written by Victor Sr\./ });
     expect(within(fact).getByLabelText("What's really true")).toHaveProperty('value', 'Written by Victor Jr.');
     const timeline = within(drawer).getByRole('group', { name: 'Card placement' });
@@ -155,8 +159,32 @@ describe('card drawer', () => {
     await waitFor(() => expect(opened.sqlite.prepare('SELECT culprit FROM cards WHERE id = ?').get(noteId)).toEqual({ culprit: 1 }));
   });
 
+  it('keeps facts folded, with one open at a time', async () => {
+    createFact(opened.db, { cardId: noteId, surfaceText: 'Smells of lavender' });
+    const drawer = await openDrawerFromPlanner();
+    await within(drawer).findByRole('button', { name: /Written by Victor Sr\./ });
+    expect(within(drawer).queryByRole('form', { name: /^Fact:/ })).toBeNull();
+    await expandFact(drawer, /Written by Victor Sr\./);
+    expect(within(drawer).getByRole('form', { name: /Fact: Written by Victor Sr\./ })).toBeTruthy();
+    await expandFact(drawer, /Smells of lavender/);
+    expect(within(drawer).getByRole('form', { name: 'Fact: Smells of lavender' })).toBeTruthy();
+    expect(within(drawer).queryByRole('form', { name: /Fact: Written by Victor Sr\./ })).toBeNull();
+  });
+
+  it('collapses a section and remembers it for the next card', async () => {
+    const drawer = await openDrawerFromPlanner();
+    const toggle = await within(drawer).findByRole('button', { name: /^Connections/, expanded: true });
+    await userEvent.click(toggle);
+    expect(within(drawer).getByRole('button', { name: /^Connections/ }).getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Close card drawer' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
+    const again = await screen.findByLabelText('Card drawer');
+    expect((await within(again).findByRole('button', { name: /^Connections/ })).getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('edits a fact\'s surface and true readings', async () => {
     const drawer = await openDrawerFromPlanner();
+    await expandFact(drawer, /Written by Victor Sr\./);
     const fact = await within(drawer).findByRole('form', { name: /Fact: Written by Victor Sr\./ });
     await userEvent.clear(within(fact).getByLabelText("What's really true"));
     await userEvent.type(within(fact).getByLabelText("What's really true"), 'Written by a third person');
@@ -188,6 +216,20 @@ describe('card drawer', () => {
     const drawer = await screen.findByLabelText('Card drawer');
     expect(await within(drawer).findByText(/Theo: Same ring/)).toBeTruthy();
     expect(within(drawer).getByRole('region', { name: 'Card warnings' }).textContent).toMatch(/never introduced, planted or surfaced/);
+  });
+
+  it('turns a fact into its own card and switches the drawer to it', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const drawer = await openDrawerFromPlanner();
+    await expandFact(drawer, /Written by Victor Sr\./);
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Make this its own card' }));
+    await waitFor(() => expect(within(screen.getByLabelText('Card drawer')).getByRole('heading', { level: 2 }).textContent).toBe('Written by Victor Sr'));
+    const next = screen.getByLabelText('Card drawer');
+    expect(within(next).getByLabelText('Type')).toHaveProperty('value', 'finding');
+    expect(await within(next).findByText(/Note: related/)).toBeTruthy();
+    expect(within(next).getByRole('button', { name: /Written by Victor Sr\./, expanded: false })).toBeTruthy();
+    const row = opened.sqlite.prepare('SELECT card_id FROM facts WHERE id = ?').get(factId) as { card_id: string };
+    expect(row.card_id).not.toBe(noteId);
   });
 
   it('closes, and deleting the card closes it too', async () => {
@@ -236,6 +278,7 @@ describe('card drawer placement', () => {
 
   it('adds a fact placement and changes who sees it', async () => {
     const drawer = await openDrawerFromPlanner();
+    await userEvent.click(await within(drawer).findByRole('button', { name: /Written by Victor Sr\./, expanded: false }));
     const group = await within(drawer).findByRole('group', { name: /Placement of fact/ });
     const add = within(group).getByRole('form', { name: /Add to Placement of fact/ });
     await userEvent.selectOptions(within(add).getByLabelText(/: where$/), within(add).getByRole('option', { name: /Ch 4/ }));

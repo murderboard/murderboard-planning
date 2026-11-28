@@ -44,6 +44,8 @@ export const CARD_TYPES = [
   'evidence',
   'location',
   'event',
+  /** A discovery big enough to sit on the board: a secret, a revelation, a turning point. */
+  'finding',
   'other',
 ] as const;
 export type CardType = (typeof CARD_TYPES)[number];
