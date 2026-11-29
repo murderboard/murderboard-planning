@@ -5,9 +5,10 @@ import { createServer } from './tools';
 // stdout carries the MCP protocol, so anything for humans goes to stderr.
 const dbPath = defaultDbPath();
 const { db, close } = openDb(dbPath);
-const server = createServer(db);
+const readOnly = ['1', 'true', 'yes'].includes((process.env.MURDERBOARD_MCP_READONLY ?? '').toLowerCase());
+const server = createServer(db, { readOnly });
 await server.connect(new StdioServerTransport());
-console.error(`murderboard MCP server ready (db: ${dbPath})`);
+console.error(`murderboard MCP server ready (db: ${dbPath}${readOnly ? ', read-only' : ''})`);
 
 const shutdown = () => {
   void server.close().finally(() => {

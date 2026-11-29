@@ -1,10 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { READ_ONLY, projectIdArg, resolveProjectId, safely } from './shared';
+import { registerWriteTools } from './writeTools';
 import {
   BEAT_KINDS,
   CARD_TYPES,
   NotFoundError,
-  ValidationError,
   buildBriefing,
   cardMarkdown,
   getCardDetail,
@@ -20,38 +21,10 @@ import {
 } from '@murderboard/core';
 
 /**
- * Read-only tools over the planner. Everything goes through @murderboard/core,
+ * Read tools over the planner. Everything goes through @murderboard/core,
  * so agents see exactly what the app shows. Output is compact markdown with
  * ids in [brackets] so an agent can chain one call into the next.
  */
-
-type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
-
-const text = (t: string): ToolResult => ({ content: [{ type: 'text', text: t }] });
-const fail = (t: string): ToolResult => ({ content: [{ type: 'text', text: t }], isError: true });
-
-/** Run a handler, turning the core's expected errors into a tool error the agent can read. */
-function safely(fn: () => string): ToolResult {
-  try {
-    return text(fn());
-  } catch (err) {
-    if (err instanceof NotFoundError || err instanceof ValidationError) return fail(err.message);
-    throw err;
-  }
-}
-
-const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
-
-const projectIdArg = z.string().optional().describe('Project id from list_projects. May be left out when there is only one project.');
-
-/** Use the given project, or the only one there is. */
-export function resolveProjectId(db: Db, projectId: string | undefined): string {
-  if (projectId) return projectId;
-  const all = listProjects(db);
-  if (all.length === 1) return all[0]!.id;
-  if (all.length === 0) throw new NotFoundError('There are no projects yet.');
-  throw new ValidationError(`There are ${all.length} projects; pass projectId. Use list_projects to see them.`);
-}
 
 // ---------- formatting ----------
 
@@ -283,11 +256,24 @@ export function registerTools(server: McpServer, db: Db): void {
   );
 }
 
-export function createServer(db: Db): McpServer {
+export { resolveProjectId } from './shared';
+
+const READ_INSTRUCTIONS =
+  'Access to a Murderboard murder-mystery plan. Call get_outline first for ids. Tools that include the answer key (get_card, get_beat_plan, get_chapter_briefing, get_timeline) say so; what_audience_knows never does.';
+const WRITE_INSTRUCTIONS =
+  ' You can also save a brainstorm into the plan as it happens: create_card (with facts and notes), add_facts, add_card_note, promote_fact, connect_cards, place_beat, add_structure_node and add_timeline_event. Check list_cards before creating a card so you add to existing ones instead of duplicating them. Nothing can be deleted, and changes to what readers have already seen are refused. Tell the writer what you saved.';
+
+export interface ServerOptions {
+  /** Leave out the tools that change the plan. */
+  readOnly?: boolean;
+}
+
+export function createServer(db: Db, opts: ServerOptions = {}): McpServer {
   const server = new McpServer(
-    { name: 'murderboard', version: '0.1.0' },
-    { instructions: 'Read-only access to a Murderboard murder-mystery plan. Call get_outline first for ids. Tools that include the answer key (get_card, get_beat_plan, get_chapter_briefing, get_timeline) say so; what_audience_knows never does.' },
+    { name: 'murderboard', version: '0.2.0' },
+    { instructions: opts.readOnly ? `Read-only. ${READ_INSTRUCTIONS}` : READ_INSTRUCTIONS + WRITE_INSTRUCTIONS },
   );
   registerTools(server, db);
+  if (!opts.readOnly) registerWriteTools(server, db);
   return server;
 }

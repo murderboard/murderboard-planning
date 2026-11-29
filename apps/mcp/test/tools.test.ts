@@ -4,6 +4,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { addNode, createBeat, createCard, createFact, createProject, createTimelineEvent, openDb, updateCard, type OpenedDb } from '@murderboard/core';
 import { createServer } from '../src/tools';
 
+const READ_TOOLS = ['get_beat_plan', 'get_card', 'get_chapter_briefing', 'get_continuity_issues', 'get_outline', 'get_timeline', 'list_cards', 'list_projects', 'what_audience_knows'];
+const WRITE_TOOLS = ['add_card_note', 'add_facts', 'add_structure_node', 'add_timeline_event', 'connect_cards', 'create_card', 'place_beat', 'promote_fact', 'update_card', 'update_fact'];
+
 let opened: OpenedDb;
 let client: Client;
 
@@ -41,12 +44,22 @@ function seed() {
 }
 
 describe('murderboard mcp', () => {
-  it('exposes only read-only tools', async () => {
+  it('marks read tools read-only and offers write tools that never delete', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(
-      ['get_beat_plan', 'get_card', 'get_chapter_briefing', 'get_continuity_issues', 'get_outline', 'get_timeline', 'list_cards', 'list_projects', 'what_audience_knows'],
-    );
-    expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    const read = tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort();
+    expect(read).toEqual(READ_TOOLS);
+    const write = tools.filter((t) => t.annotations?.readOnlyHint === false).map((t) => t.name).sort();
+    expect(write).toEqual(WRITE_TOOLS);
+    expect(tools.some((t) => /delete|remove/.test(t.name))).toBe(false);
+  });
+
+  it('leaves the write tools out when read-only', async () => {
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await createServer(opened.db, { readOnly: true }).connect(s);
+    const ro = new Client({ name: 'ro', version: '0' });
+    await ro.connect(c);
+    expect((await ro.listTools()).tools.map((t) => t.name).sort()).toEqual(READ_TOOLS);
+    await ro.close();
   });
 
   it('defaults to the only project and lists ids in the outline', async () => {

@@ -57,6 +57,15 @@ export function App() {
     void refresh();
   }, [refresh]);
 
+  // An agent may have changed the plan (through the MCP server) while this tab was in the background.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
+
   const switchTo = useCallback(
     (id: string) => {
       wanted.current = id;

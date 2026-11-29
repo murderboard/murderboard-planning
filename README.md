@@ -66,7 +66,7 @@ On first run the web page asks you to name a project and creates it with three a
 
 ## Agents (MCP)
 
-`apps/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. It can't change anything.
+`apps/mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports, and save a brainstorm into it as you talk. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. Agents can add and edit but not delete, and can't change what readers have already seen. Set `MURDERBOARD_MCP_READONLY=1` to allow reading only.
 
 In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To connect Claude Code from other folders, the Claude desktop app or other MCP clients, see [docs/MCP.md](docs/MCP.md). claude.ai on the web and mobile can't connect yet.
 
@@ -81,6 +81,19 @@ In this repo, Claude Code picks it up from `.mcp.json` (approve it the first tim
 | `get_beat_plan` | Every beat in story order, with the answer key |
 | `get_timeline` | In-world chronology, public and true versions |
 | `get_continuity_issues` | The app's continuity warnings |
+
+| Write tool | What it does |
+| --- | --- |
+| `create_card` | New card, with aliases, private notes, facts and note sections in one call. Refuses a name already in use |
+| `add_facts` | Add facts (surface text, true meaning, tag) to a card |
+| `update_fact` | Rewrite a fact's text, true meaning or tag |
+| `update_card` | Change a card's name, type, aliases, private notes or culprit flag |
+| `add_card_note` | Append to a card's reference notes, e.g. a brainstorm summary |
+| `promote_fact` | Make a fact its own finding card, linked back to where it came from |
+| `connect_cards` | Link two cards, optionally revealed at a chapter or scene |
+| `place_beat` | Introduce, plant, surface, reframe, resolve or retire something in the story |
+| `add_structure_node` | Add an act, chapter or scene |
+| `add_timeline_event` | Add an in-world event, public and true versions |
 
 `projectId` can be left out when there is only one project. `MURDERBOARD_DB` works here too.
 
@@ -103,7 +116,7 @@ In this repo, Claude Code picks it up from `.mcp.json` (approve it the first tim
 packages/core   schema, migrations, database helpers, project logic (shared by everything)
 apps/api        small Hono API on loopback only; no auth, it is a local tool
 apps/web        Vite and React UI
-apps/mcp        read-only MCP server for agents, over stdio
+apps/mcp        MCP server for agents, over stdio
 data/           the SQLite working file (data/murderboard.db) lives here and is not committed
 docs/           plan, design notes and how to connect agents (MCP.md)
 ```

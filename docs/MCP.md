@@ -1,8 +1,8 @@
 # Connecting agents (MCP)
 
-`apps/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server. It lets Claude and other agents query the plan directly: the outline, cards, beats, what the reader knows at any point, chapter briefings, the timeline and continuity issues. See the README for the tool list.
+`apps/mcp` is an [MCP](https://modelcontextprotocol.io) server. It lets Claude and other agents query the plan directly: the outline, cards, beats, what the reader knows at any point, chapter briefings, the timeline and continuity issues. It also lets them save a brainstorm into the plan as you talk: new cards with facts and notes, findings, connections, placements, structure and timeline events. See the README for the tool list.
 
-It reads the same SQLite file as the app, through `packages/core`, so it always sees the current plan. It can't change anything. The web app doesn't need to be running.
+It uses the same SQLite file as the app, through `packages/core`, so it always sees the current plan and its changes show up in the app (switch back to the tab and it reloads). The web app doesn't need to be running.
 
 The server speaks MCP over **stdio**: the client launches it as a local process. That decides who can use it.
 
@@ -62,6 +62,14 @@ If the server doesn't start:
 
 - **Claude desktop app:** read the logs in `~/Library/Logs/Claude/mcp-server-murderboard.log`.
 - **Anywhere:** run the `command` and `args` from your config in a terminal. You should see `murderboard MCP server ready (db: …)`, and then it waits for input. Stop it with Ctrl-C. An error there is the real problem: usually a wrong path, `npm install` not run, or node not on `PATH`.
+
+## What agents can change
+
+Agents can add and edit, but never delete. Each write goes through the same checks as the app and is recorded in the changelog. Changes to anything readers have already seen (published beats) are refused, with a message to make the change in the app. `create_card` refuses a name or alias already in use unless the agent says the card really is a different one, so a long conversation adds to existing cards instead of duplicating them.
+
+To brainstorm, just talk: "Person A was struggling with addiction; that should be its own finding, surfaced in chapter 2." The agent can find the ids it needs with `get_outline` and `list_cards`. Most clients ask before running a tool that changes something.
+
+To turn writing off, set `MURDERBOARD_MCP_READONLY=1` in the server's environment (the `env` block of your client config). Only the read tools are offered then.
 
 ## The answer key
 
