@@ -46,9 +46,10 @@ const isPostgresUrl = (target: string) => /^postgres(ql)?:\/\//i.test(target);
 export async function openDb(target: string = defaultDbTarget()): Promise<OpenedDb> {
   if (isPostgresUrl(target)) {
     // `prepare: false` keeps this working through Supabase's transaction pooler.
-    const client = postgres(target, { prepare: false, max: Number(process.env.DATABASE_POOL_MAX ?? 5) });
+    const client = postgres(target, { prepare: false, // One connection per serverless instance: the pooler does the sharing.
+      max: Number(process.env.DATABASE_POOL_MAX ?? (process.env.VERCEL ? 1 : 5)) });
     const db = drizzlePostgres(client, { schema });
-    await migratePostgres(db, { migrationsFolder: MIGRATIONS_FOLDER });
+    if (process.env.SKIP_MIGRATIONS !== '1') await migratePostgres(db, { migrationsFolder: MIGRATIONS_FOLDER });
     return { db, query: async (text, params = []) => (await client.unsafe(text, params as never[])) as never, close: () => client.end() };
   }
 
