@@ -38,6 +38,14 @@ describe('migrations', () => {
 
 });
 
+describe('row-level security', () => {
+  it('is on for every table, so Supabase\'s public REST API sees nothing (add it to any new table)', async () => {
+    const rows = await opened.query<{ tablename: string; rowsecurity: boolean }>("select tablename, rowsecurity from pg_tables where schemaname = 'public'");
+    expect(rows.length).toBeGreaterThan(10);
+    expect(rows.filter((r) => !r.rowsecurity).map((r) => r.tablename)).toEqual([]);
+  });
+});
+
 describe('integrity', () => {
   it('rejects a node that points at a missing project', async () => {
     await expect(async () =>
