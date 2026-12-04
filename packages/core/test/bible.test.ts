@@ -180,17 +180,17 @@ describe('writeExport', () => {
   it('writes files, skips unchanged ones, and removes only files it generated earlier', async () => {
     const { theo } = await story();
     const out = dir();
-    const first = writeExport(await buildExport(db(), f.projectId), out);
+    const first = await writeExport(await buildExport(db(), f.projectId), out);
     expect(first.written).toContain('bible/characters/theo-thomas.md');
     expect(existsSync(join(out, 'project.json'))).toBe(true);
 
     writeFileSync(join(out, 'my-own-notes.md'), 'mine');
-    const second = writeExport(await buildExport(db(), f.projectId), out);
+    const second = await writeExport(await buildExport(db(), f.projectId), out);
     expect(second.written).toEqual([]);
     expect(second.unchanged.length).toBe(first.written.length);
 
     await deleteCard(db(), theo.id);
-    const third = writeExport(await buildExport(db(), f.projectId), out);
+    const third = await writeExport(await buildExport(db(), f.projectId), out);
     expect(third.removed).toContain('bible/characters/theo-thomas.md');
     expect(existsSync(join(out, 'bible/characters/theo-thomas.md'))).toBe(false);
     expect(readFileSync(join(out, 'my-own-notes.md'), 'utf8')).toBe('mine');
@@ -200,14 +200,14 @@ describe('writeExport', () => {
   it('rewrites a file that was edited by hand', async () => {
     await story();
     const out = dir();
-    writeExport(await buildExport(db(), f.projectId), out);
+    await writeExport(await buildExport(db(), f.projectId), out);
     writeFileSync(join(out, 'bible/timeline.md'), 'tampered');
-    expect(writeExport(await buildExport(db(), f.projectId), out).written).toEqual(['bible/timeline.md']);
+    expect((await writeExport(await buildExport(db(), f.projectId), out)).written).toEqual(['bible/timeline.md']);
   });
 
-  it('refuses paths that escape the folder', () => {
-    expect(() => writeExport([{ path: '../evil.md', content: 'x' }], dir())).toThrow(ValidationError);
-    expect(() => writeExport([{ path: '/etc/evil.md', content: 'x' }], dir())).toThrow(ValidationError);
+  it('refuses paths that escape the folder', async () => {
+    await expect(writeExport([{ path: '../evil.md', content: 'x' }], dir())).rejects.toThrow(ValidationError);
+    await expect(writeExport([{ path: '/etc/evil.md', content: 'x' }], dir())).rejects.toThrow(ValidationError);
   });
 });
 

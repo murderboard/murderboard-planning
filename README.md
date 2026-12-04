@@ -121,6 +121,8 @@ data/           the local PGlite database (data/pglite/) lives here and is not c
 docs/           plan, design notes and how to connect agents (MCP.md)
 ```
 
+Generated files (the bible export, board images, the interactive page) go to `output/` by default (`MURDERBOARD_OUTPUT` changes it). Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (and optionally `SUPABASE_BUCKET`, default `planner`) to put them in a private Supabase Storage bucket instead. The Export tab can also download the bible or the published boards as a zip, which needs no folder at all.
+
 The local database lives in the folder `data/pglite`. Set `MURDERBOARD_DB` to use a different folder, or `DATABASE_URL` to use a Postgres server. The old SQLite file (`data/murderboard.db`) is no longer read; it gets imported into the new database by the migration script.
 
 Migrations are applied automatically whenever the database is opened.

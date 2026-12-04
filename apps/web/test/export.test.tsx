@@ -57,6 +57,12 @@ describe('export tab', () => {
     expect(await screen.findByText(/Wrote \d+ files/)).toBeTruthy();
     expect(existsSync(join(out, 'bible/characters/theo.md'))).toBe(true);
   });
+
+  it('offers the bible as a zip download', async () => {
+    await openTab('Export');
+    const link = (await screen.findByRole('link', { name: 'Download zip' })) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toMatch(/^\/api\/projects\/.+\/export\.zip$/);
+  });
 });
 
 describe('timeline tab', () => {

@@ -18,6 +18,7 @@ export * from './suspicion';
 export * from './timeline';
 export * from './bible';
 export * from './exportFiles';
+export * from './files';
 export * from './readerView';
 export * from './render';
 export * from './publish';

@@ -3,8 +3,7 @@
  * card positions), so rearranging the board later never alters a board you already published.
  */
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { asStore, type FileStore } from './files';
 import { computeSpans } from './continuity';
 import type { Db } from './db';
 import { NotFoundError } from './errors';
@@ -59,23 +58,30 @@ export function imageBaseName(view: ReaderView): string {
   return `boards/${String(view.chapter.number).padStart(2, '0')}-${slugify(view.chapter.title)}`;
 }
 
-/** Write a snapshot's SVG and PNG into a folder. Returns the relative paths. */
-export function writeSnapshotImages(snapshot: Snapshot, dir: string): string[] {
+/** The three files drawn from a snapshot: its SVG, PNG and reader-view JSON, keyed by relative path. */
+export function snapshotImageFiles(snapshot: Snapshot): { path: string; data: string | Uint8Array }[] {
   const base = imageBaseName(snapshot.readerView);
   const svg = renderBoardSvg(snapshot.readerView);
-  const out = [`${base}.svg`, `${base}.png`, `${base}.json`];
-  mkdirSync(dirname(join(dir, base)), { recursive: true });
-  writeFileSync(join(dir, out[0]!), svg);
-  writeFileSync(join(dir, out[1]!), renderBoardPng(svg));
-  writeFileSync(join(dir, out[2]!), JSON.stringify(snapshot.readerView, null, 2) + '\n');
-  return out;
+  return [
+    { path: `${base}.svg`, data: svg },
+    { path: `${base}.png`, data: renderBoardPng(svg) },
+    { path: `${base}.json`, data: JSON.stringify(snapshot.readerView, null, 2) + '\n' },
+  ];
+}
+
+/** Write a snapshot's SVG, PNG and JSON into a folder or store. Returns the relative paths. */
+export async function writeSnapshotImages(snapshot: Snapshot, target: string | FileStore): Promise<string[]> {
+  const store = asStore(target);
+  const files = snapshotImageFiles(snapshot);
+  for (const f of files) await store.put(f.path, f.data);
+  return files.map((f) => f.path);
 }
 
 /**
  * Publish a chapter: take a snapshot of the reader's view, and mark the beats placed in that chapter (and
  * its scenes) as published. Publishing again takes a fresh snapshot and keeps the old one.
  */
-export async function publishChapter(db: Db, chapterId: string, opts: { imageDir?: string } = {}): Promise<PublishResult> {
+export async function publishChapter(db: Db, chapterId: string, opts: { imageDir?: string; store?: FileStore } = {}): Promise<PublishResult> {
   const node = (await db.select().from(nodes).where(eq(nodes.id, chapterId)))[0];
   if (!node) throw new NotFoundError('Chapter not found.');
   const view = await buildReaderView(db, node.projectId, chapterId);
@@ -110,8 +116,9 @@ export async function publishChapter(db: Db, chapterId: string, opts: { imageDir
 
   let snapshot = await getSnapshot(db, id);
   let files: string[] = [];
-  if (opts.imageDir) {
-    files = writeSnapshotImages(snapshot, opts.imageDir);
+  const target = opts.store ?? opts.imageDir;
+  if (target) {
+    files = await writeSnapshotImages(snapshot, target);
     await db.update(snapshots).set({ imagePath: files[1]! }).where(eq(snapshots.id, id));
     snapshot = await getSnapshot(db, id);
   }

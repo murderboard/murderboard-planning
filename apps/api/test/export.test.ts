@@ -1,8 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openDb, type Card, type CardDetail, type OpenedDb, type ProjectTree } from '@murderboard/core';
+import { memoryStore, openDb, type Card, type CardDetail, type OpenedDb, type ProjectTree } from '@murderboard/core';
 import { createApp } from '../src/app';
 
 let opened: OpenedDb;
@@ -123,5 +124,44 @@ describe('publishing', () => {
     const { pid } = await setup();
     const tree = (await call<ProjectTree>('GET', `/api/projects/${pid}`)).body;
     expect((await call('POST', `/api/nodes/${tree.structure[0]!.node.id}/publish`)).status).toBe(400);
+  });
+});
+
+describe('downloads and stored files', () => {
+  it('downloads the bible and the boards as zips, with no output folder configured', async () => {
+    const bare = createApp(opened.db, {});
+    const { pid, ch } = await setup();
+    await call('POST', `/api/nodes/${ch[0]}/publish`);
+
+    const bible = await bare.request(`/api/projects/${pid}/export.zip`);
+    expect(bible.status).toBe(200);
+    expect(bible.headers.get('content-type')).toBe('application/zip');
+    expect(bible.headers.get('content-disposition')).toContain('-bible.zip');
+    const files = unzipSync(new Uint8Array(await bible.arrayBuffer()));
+    expect(Object.keys(files)).toContain('project.json');
+    expect(strFromU8(files['bible/answer-key.md']!)).toContain('Answer key');
+
+    const boards = await bare.request(`/api/projects/${pid}/boards.zip`);
+    const b = unzipSync(new Uint8Array(await boards.arrayBuffer()));
+    expect(Object.keys(b)).toEqual(expect.arrayContaining(['boards/01-ch-1.png', 'boards/01-ch-1.svg', 'boards/01-ch-1.json', 'board/index.html']));
+    expect(strFromU8(b['board/index.html']!)).toContain('Theo');
+    expect((await bare.request('/api/projects/nope/export.zip')).status).toBe(404);
+  });
+
+  it('writes to any store and serves stored files back, refusing paths that escape', async () => {
+    const store = memoryStore('test store');
+    const viaStore = createApp(opened.db, { store });
+    const { pid, ch } = await setup();
+    expect((await call<{ outputDir: string }>('GET', `/api/projects/${pid}/export`, undefined, viaStore)).body.outputDir).toBe('test store');
+    await call('POST', `/api/nodes/${ch[0]}/publish`, undefined, viaStore);
+    expect(store.files.has('boards/01-ch-1.png')).toBe(true);
+    expect(store.files.has('board/index.html')).toBe(true);
+
+    const png = await viaStore.request('/api/files/boards/01-ch-1.png');
+    expect(png.headers.get('content-type')).toBe('image/png');
+    expect([...new Uint8Array(await png.arrayBuffer()).slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    expect((await viaStore.request('/api/files/boards/missing.png')).status).toBe(404);
+    expect((await viaStore.request('/api/files/%2e%2e/secret')).status).toBe(404);
+    expect((await createApp(opened.db, {}).request('/api/files/boards/01-ch-1.png')).status).toBe(404);
   });
 });

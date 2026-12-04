@@ -4,9 +4,8 @@
  *
  * It is built only from snapshots (the reader view), so it cannot reveal anything the reader hasn't seen.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Db } from './db';
+import { asStore, type FileStore } from './files';
 import { latestSnapshots } from './publish';
 import type { ReaderView } from './readerView';
 
@@ -293,8 +292,7 @@ export async function buildInteractiveBoard(db: Db, projectId: string, title: st
   return buildInteractiveHtml(title, (await latestSnapshots(db, projectId)).map((s) => s.readerView));
 }
 
-export async function writeInteractiveBoard(db: Db, projectId: string, title: string, dir: string): Promise<string> {
-  mkdirSync(join(dir, 'board'), { recursive: true });
-  writeFileSync(join(dir, INTERACTIVE_PATH), await buildInteractiveBoard(db, projectId, title));
+export async function writeInteractiveBoard(db: Db, projectId: string, title: string, target: string | FileStore): Promise<string> {
+  await asStore(target).put(INTERACTIVE_PATH, await buildInteractiveBoard(db, projectId, title));
   return INTERACTIVE_PATH;
 }

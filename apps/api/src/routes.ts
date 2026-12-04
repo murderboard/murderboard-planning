@@ -1,3 +1,4 @@
+import { zipSync, strToU8 } from 'fflate';
 import type { Context, Hono } from 'hono';
 import { DEFAULT_IMPORT_MODEL, mapLimit, type NoteParser } from './importer';
 import {
@@ -52,6 +53,12 @@ import {
   updateFact,
   updateNode,
   type Db,
+  contentTypeFor,
+  localStore,
+  slugify,
+  snapshotImageFiles,
+  latestSnapshots,
+  type FileStore,
 } from '@murderboard/core';
 
 type Body = Record<string, unknown>;
@@ -81,7 +88,9 @@ const MAX_IMPORT_FILES = 40;
 const MAX_IMPORT_CHARS = 60_000;
 
 export interface RouteOptions {
-  /** Where "write files" puts the generated bible. */
+  /** Where "write files" puts the generated bible, boards and interactive page. */
+  store?: FileStore;
+  /** Shortcut for a local folder store. */
   outputDir?: string;
   /** Reads a note and proposes cards. Absent when no API key is configured. */
   parseNote?: NoteParser;
@@ -89,6 +98,7 @@ export interface RouteOptions {
 }
 
 export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions = {}) {
+  const store = options.store ?? (options.outputDir ? localStore(options.outputDir) : undefined);
   app.onError(handleError);
 
   app.get('/api/projects/:id/planner', async (c) => c.json(await getPlanner(db, c.req.param('id'))));
@@ -230,18 +240,51 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
   app.get('/api/projects/:id/briefing/:nodeId', async (c) => c.json({ markdown: await buildBriefing(db, c.req.param('id'), c.req.param('nodeId')) }));
   app.get('/api/projects/:id/export', async (c) => {
     const files = await buildExport(db, c.req.param('id'));
-    return c.json({ outputDir: options.outputDir ?? null, files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.content) })) });
+    return c.json({ outputDir: store?.label ?? null, files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.content) })) });
   });
   app.post('/api/projects/:id/export', async (c) => {
-    if (!options.outputDir) throw new ValidationError('No output folder is configured.');
-    const result = writeExport(await buildExport(db, c.req.param('id')), options.outputDir);
-    return c.json({ outputDir: options.outputDir, ...result });
+    if (!store) throw new ValidationError('No output folder is configured.');
+    const result = await writeExport(await buildExport(db, c.req.param('id')), store);
+    return c.json({ outputDir: store.label, ...result });
+  });
+  // Downloads: work anywhere, no output folder needed.
+  const zipResponse = (c: Context, name: string, entries: Record<string, Uint8Array | string>) => {
+    const data = zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, typeof v === 'string' ? strToU8(v) : v])));
+    return c.body(data as unknown as ArrayBuffer, 200, { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${name}.zip"` });
+  };
+  app.get('/api/projects/:id/export.zip', async (c) => {
+    const id = c.req.param('id');
+    const title = (await getPlanner(db, id)).project.title;
+    const files = await buildExport(db, id);
+    return zipResponse(c, `${slugify(title)}-bible`, Object.fromEntries(files.map((f) => [f.path, f.content])));
+  });
+  app.get('/api/projects/:id/boards.zip', async (c) => {
+    const id = c.req.param('id');
+    const title = (await getPlanner(db, id)).project.title;
+    const entries: Record<string, Uint8Array | string> = {};
+    for (const snap of await latestSnapshots(db, id)) for (const f of snapshotImageFiles(snap)) entries[f.path] = f.data;
+    entries['board/index.html'] = await buildInteractiveBoard(db, id, title);
+    return zipResponse(c, `${slugify(title)}-boards`, entries);
+  });
+  // Stored files (board images, the interactive page) served back from wherever the store keeps them.
+  app.get('/api/files/*', async (c) => {
+    if (!store) return c.json({ error: 'No file storage is configured.' }, 404);
+    const key = decodeURIComponent(c.req.path.slice('/api/files/'.length));
+    let data: Uint8Array | null;
+    try {
+      data = await store.get(key);
+    } catch (err) {
+      if (err instanceof ValidationError) return c.json({ error: 'Not found.' }, 404);
+      throw err;
+    }
+    if (!data) return c.json({ error: 'Not found.' }, 404);
+    return c.body(data as unknown as ArrayBuffer, 200, { 'content-type': contentTypeFor(key), 'cache-control': 'private, max-age=60' });
   });
   // Publishing: freeze what the reader saw, and draw it
   app.post('/api/nodes/:id/publish', async (c) => {
-    const { snapshot, warnings, files } = await publishChapter(db, c.req.param('id'), options.outputDir ? { imageDir: options.outputDir } : {});
+    const { snapshot, warnings, files } = await publishChapter(db, c.req.param('id'), store ? { store } : {});
     // Keep the shareable interactive page in step with what is published.
-    if (options.outputDir) files.push(await writeInteractiveBoard(db, snapshot.projectId, snapshot.readerView.projectTitle, options.outputDir));
+    if (store) files.push(await writeInteractiveBoard(db, snapshot.projectId, snapshot.readerView.projectTitle, store));
     return c.json({ snapshot: snapshotSummary(snapshot), warnings, files }, 201);
   });
   app.get('/api/projects/:id/snapshots', async (c) => c.json({ snapshots: (await listSnapshots(db, c.req.param('id'))).map(snapshotSummary) }));
