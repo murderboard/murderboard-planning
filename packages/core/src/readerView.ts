@@ -41,8 +41,8 @@ export interface ReaderView {
   connections: ReaderViewConnection[];
 }
 
-export function buildReaderView(db: Db, projectId: string, chapterId: string): ReaderView {
-  const planner = getPlanner(db, projectId);
+export async function buildReaderView(db: Db, projectId: string, chapterId: string): Promise<ReaderView> {
+  const planner = await getPlanner(db, projectId);
   const nodes = planner.columns.map((c) => c.node);
   const chapters = nodes.filter((n) => n.kind === 'chapter');
   const index = chapters.findIndex((c) => c.id === chapterId);
@@ -52,10 +52,10 @@ export function buildReaderView(db: Db, projectId: string, chapterId: string): R
     throw new NotFoundError('Chapter not found.');
   }
 
-  const board = getBoard(db, projectId, chapter.id);
-  const known = getKnown(db, projectId, chapter.id, 'reader');
+  const board = await getBoard(db, projectId, chapter.id);
+  const known = await getKnown(db, projectId, chapter.id, 'reader');
   const factsByCard = new Map(known.cards.map((k) => [k.card.id, k.facts]));
-  const rows = db.select().from(suspicion).all();
+  const rows = await db.select().from(suspicion);
   const levels = new Map(suspicionAt(nodes, planner.cards.map((c) => c.card), rows, chapter.id).map((s) => [s.cardId, s.level]));
 
   const cards: ReaderViewCard[] = board.cards

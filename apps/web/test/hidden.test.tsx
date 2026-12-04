@@ -10,26 +10,26 @@ let opened: OpenedDb;
 let projectId: string;
 let chapterId: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   window.localStorage.clear();
-  opened = openDb(':memory:');
+  opened = await openDb(':memory:');
   const app = createApp(opened.db);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-  const tree = createProject(opened.db, { title: 'Test mystery' });
+  const tree = await createProject(opened.db, { title: 'Test mystery' });
   projectId = tree.project.id;
-  chapterId = addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: 'Ch 1' }).id;
-  const theo = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' });
-  const mae = createCard(opened.db, { projectId, type: 'poi', name: 'Aunt Mae' });
-  createFact(opened.db, { cardId: mae.id, surfaceText: 'Raised Theo' });
-  for (const c of [theo, mae]) createBeat(opened.db, { targetType: 'card', targetId: c.id, nodeId: chapterId, kind: 'introduce' });
+  chapterId = (await addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: 'Ch 1' })).id;
+  const theo = await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' });
+  const mae = await createCard(opened.db, { projectId, type: 'poi', name: 'Aunt Mae' });
+  await createFact(opened.db, { cardId: mae.id, surfaceText: 'Raised Theo' });
+  for (const c of [theo, mae]) await createBeat(opened.db, { targetType: 'card', targetId: c.id, nodeId: chapterId, kind: 'introduce' });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  opened.close();
+  await opened.close();
 });
 
 const cards = async () => within(await screen.findByRole('group', { name: 'Cards' }));
@@ -63,16 +63,16 @@ describe('hidden cards', () => {
     await userEvent.click(within(drawer).getByRole('button', { name: 'Hide card from this story' }));
     expect(await within(drawer).findByRole('button', { name: 'Bring back into the story' })).toBeTruthy();
     expect(within(drawer).queryByLabelText('Card timeline')).toBeNull();
-    expect(getPlanner(opened.db, projectId).hiddenCards.map((c) => c.name)).toEqual(['Aunt Mae']);
+    expect((await getPlanner(opened.db, projectId)).hiddenCards.map((c) => c.name)).toEqual(['Aunt Mae']);
 
     await userEvent.click(within(drawer).getByRole('button', { name: 'Bring back into the story' }));
     expect(await within(drawer).findByLabelText('Card timeline')).toBeTruthy();
-    expect(getPlanner(opened.db, projectId).hiddenCards).toEqual([]);
+    expect((await getPlanner(opened.db, projectId)).hiddenCards).toEqual([]);
   });
 
   it('opens a hidden card from the list', async () => {
-    const mae = getPlanner(opened.db, projectId).cards.find((c) => c.card.name === 'Aunt Mae')!.card;
-    opened.sqlite.prepare('UPDATE cards SET hidden = 1 WHERE id = ?').run(mae.id);
+    const mae = (await getPlanner(opened.db, projectId)).cards.find((c) => c.card.name === 'Aunt Mae')!.card;
+    await opened.query('UPDATE cards SET hidden = true WHERE id = $1', [mae.id]);
     render(<App />);
     await userEvent.click(await screen.findByText('Hidden cards'));
     await userEvent.click(await screen.findByRole('button', { name: 'Open hidden card Aunt Mae' }));
@@ -81,7 +81,7 @@ describe('hidden cards', () => {
   });
 
   it('asks before hiding a card readers have already seen', async () => {
-    publishChapter(opened.db, chapterId);
+    await publishChapter(opened.db, chapterId);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<App />);
     const drawer = await openDrawer('Aunt Mae');

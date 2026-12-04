@@ -119,8 +119,8 @@ export function normalizeProposal(raw: unknown): ProposedCard[] {
 }
 
 /** For each proposed card, the existing card (same name or alias, any type) it most likely is. */
-export function findMatches(db: Db, projectId: string, proposed: ProposedCard[]): (Pick<Card, 'id' | 'name' | 'type' | 'hidden'> | null)[] {
-  const existing = db.select().from(cards).where(eq(cards.projectId, projectId)).orderBy(asc(cards.id)).all();
+export async function findMatches(db: Db, projectId: string, proposed: ProposedCard[]): Promise<(Pick<Card, 'id' | 'name' | 'type' | 'hidden'> | null)[]> {
+  const existing = await db.select().from(cards).where(eq(cards.projectId, projectId)).orderBy(asc(cards.id));
   return proposed.map((p) => {
     const names = new Set([key(p.name), ...p.aliases.map(key)]);
     const hit = existing.find((c) => names.has(key(c.name)) || c.aliases.some((a) => names.has(key(a))));
@@ -128,50 +128,50 @@ export function findMatches(db: Db, projectId: string, proposed: ProposedCard[])
   });
 }
 
-export function applyImport(db: Db, projectId: string, rawItems: ImportItem[]): ImportResult {
-  if (!db.select().from(projects).where(eq(projects.id, projectId)).get()) throw new NotFoundError('Project not found.');
+export async function applyImport(db: Db, projectId: string, rawItems: ImportItem[]): Promise<ImportResult> {
+  if (!(await db.select().from(projects).where(eq(projects.id, projectId)))[0]) throw new NotFoundError('Project not found.');
   const result: ImportResult = { created: 0, merged: 0, skipped: 0, factsAdded: 0 };
 
-  return db.transaction((tx) => {
-    for (const raw of rawItems) {
-      if (raw.action === 'skip') {
-        result.skipped++;
-        continue;
-      }
-      const [cleaned] = normalizeProposal([raw]);
-      if (!cleaned) {
-        result.skipped++;
-        continue;
-      }
+  return await db.transaction(async (tx) => {
+      for (const raw of rawItems) {
+        if (raw.action === 'skip') {
+          result.skipped++;
+          continue;
+        }
+        const [cleaned] = normalizeProposal([raw]);
+        if (!cleaned) {
+          result.skipped++;
+          continue;
+        }
 
-      let card: Card;
-      if (raw.action === 'merge') {
-        const target = raw.mergeIntoId ? tx.select().from(cards).where(eq(cards.id, raw.mergeIntoId)).get() : undefined;
-        if (!target || target.projectId !== projectId) throw new NotFoundError(`Card to merge "${cleaned.name}" into was not found.`);
-        card = target;
-        const aliases = [...card.aliases];
-        for (const a of [cleaned.name, ...cleaned.aliases]) if (key(a) !== key(card.name) && !aliases.some((x) => key(x) === key(a))) aliases.push(a);
-        const notes =
-          cleaned.privateNotes && !(card.privateNotes ?? '').includes(cleaned.privateNotes)
-            ? [card.privateNotes, cleaned.privateNotes].filter(Boolean).join('\n\n')
-            : card.privateNotes;
-        updateCard(tx, card.id, { aliases, privateNotes: notes, sections: mergeSections(card.sections, cleaned.sections) });
-        result.merged++;
-      } else {
-        card = createCard(tx, { projectId, type: cleaned.type, name: cleaned.name });
-        updateCard(tx, card.id, { aliases: cleaned.aliases, privateNotes: cleaned.privateNotes, sections: cleaned.sections, ...(raw.hidden === true ? { hidden: true } : {}) });
-        result.created++;
-      }
+        let card: Card;
+        if (raw.action === 'merge') {
+          const target = raw.mergeIntoId ? (await tx.select().from(cards).where(eq(cards.id, raw.mergeIntoId)))[0] : undefined;
+          if (!target || target.projectId !== projectId) throw new NotFoundError(`Card to merge "${cleaned.name}" into was not found.`);
+          card = target;
+          const aliases = [...card.aliases];
+          for (const a of [cleaned.name, ...cleaned.aliases]) if (key(a) !== key(card.name) && !aliases.some((x) => key(x) === key(a))) aliases.push(a);
+          const notes =
+            cleaned.privateNotes && !(card.privateNotes ?? '').includes(cleaned.privateNotes)
+              ? [card.privateNotes, cleaned.privateNotes].filter(Boolean).join('\n\n')
+              : card.privateNotes;
+          await updateCard(tx, card.id, { aliases, privateNotes: notes, sections: mergeSections(card.sections, cleaned.sections) });
+          result.merged++;
+        } else {
+          card = await createCard(tx, { projectId, type: cleaned.type, name: cleaned.name });
+          await updateCard(tx, card.id, { aliases: cleaned.aliases, privateNotes: cleaned.privateNotes, sections: cleaned.sections, ...(raw.hidden === true ? { hidden: true } : {}) });
+          result.created++;
+        }
 
-      const have = new Set(tx.select().from(facts).where(eq(facts.cardId, card.id)).all().map((f) => key(f.surfaceText)));
-      for (const f of cleaned.facts) {
-        if (have.has(key(f.surfaceText))) continue;
-        createFact(tx, { cardId: card.id, surfaceText: f.surfaceText, trueText: f.trueText, tag: f.tag });
-        have.add(key(f.surfaceText));
-        result.factsAdded++;
+        const have = new Set((await tx.select().from(facts).where(eq(facts.cardId, card.id))).map((f) => key(f.surfaceText)));
+        for (const f of cleaned.facts) {
+          if (have.has(key(f.surfaceText))) continue;
+          await createFact(tx, { cardId: card.id, surfaceText: f.surfaceText, trueText: f.trueText, tag: f.tag });
+          have.add(key(f.surfaceText));
+          result.factsAdded++;
+        }
+        await logChange(tx, { projectId, entityType: 'card', entityId: card.id, change: { op: 'import', action: raw.action, source: raw.source ?? null } });
       }
-      logChange(tx, { projectId, entityType: 'card', entityId: card.id, change: { op: 'import', action: raw.action, source: raw.source ?? null } });
-    }
-    return result;
-  });
+      return result;
+    });
 }

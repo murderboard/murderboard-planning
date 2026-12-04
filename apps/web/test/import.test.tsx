@@ -14,17 +14,17 @@ const parseNote: NoteParser = async (note) => [
   { type: 'evidence', name: `Note from ${note.name}`, facts: [{ surface_text: 'Signed V. Reese' }] },
 ];
 
-function boot(withParser: boolean) {
-  opened = openDb(':memory:');
+async function boot(withParser: boolean) {
+  opened = await openDb(':memory:');
   const app = createApp(opened.db, withParser ? { parseNote } : {});
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-  projectId = createProject(opened.db, { title: 'Test mystery' }).project.id;
+  projectId = (await createProject(opened.db, { title: 'Test mystery' })).project.id;
 }
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  opened.close();
+  await opened.close();
 });
 
 const openImport = async () => {
@@ -41,7 +41,7 @@ const paste = async (name: string, text: string) => {
 
 describe('import tab', () => {
   it('can add new cards hidden, one by one or all at once, and shows hidden matches', async () => {
-    boot(true);
+    await boot(true);
     await openImport();
     await paste('theo.md', 'Theo is a student');
     await userEvent.click(await screen.findByRole('button', { name: 'Read 1 note' }));
@@ -55,20 +55,20 @@ describe('import tab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Import 2 cards' }));
 
     await screen.findByText(/2 created/);
-    const planner = getPlanner(opened.db, projectId);
+    const planner = await getPlanner(opened.db, projectId);
     expect(planner.cards.map((c) => c.card.name)).toEqual(['Note from theo.md']);
     expect(planner.hiddenCards.map((c) => c.name)).toEqual(['Theo Thomas']);
   });
 
   it('explains how to switch importing on when there is no API key', async () => {
-    boot(false);
+    await boot(false);
     await openImport();
     expect(await screen.findByText(/ANTHROPIC_API_KEY/)).toBeTruthy();
   });
 
   it('reads a pasted note, lets you edit the proposal, and imports what you approve', async () => {
-    boot(true);
-    createCard(opened.db, { projectId, type: 'suspect', name: 'Theo Thomas' });
+    await boot(true);
+    await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo Thomas' });
     await openImport();
     await paste('theo.md', 'Theo is a student');
     await userEvent.click(await screen.findByRole('button', { name: 'Read 1 note' }));
@@ -88,7 +88,7 @@ describe('import tab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Import 2 cards' }));
 
     expect(await screen.findByText(/1 created, 1 merged, 0 skipped, 2 facts added/)).toBeTruthy();
-    const planner = getPlanner(opened.db, projectId);
+    const planner = await getPlanner(opened.db, projectId);
     expect(planner.cards).toHaveLength(2);
     const merged = planner.cards.find((c) => c.card.name === 'Theo Thomas')!;
     expect(merged.card.aliases).toEqual(['the student']);
@@ -98,13 +98,13 @@ describe('import tab', () => {
   });
 
   it('skips cards you turn off', async () => {
-    boot(true);
+    await boot(true);
     await openImport();
     await paste('a.md', 'text');
     await userEvent.click(await screen.findByRole('button', { name: 'Read 1 note' }));
     const review = await screen.findByRole('region', { name: 'Review import' });
     await userEvent.selectOptions(within(review).getByLabelText('Action for Theo Thomas'), 'skip');
     await userEvent.click(screen.getByRole('button', { name: 'Import 1 card' }));
-    await waitFor(() => expect(getPlanner(opened.db, projectId).cards.map((c) => c.card.name)).toEqual(['Note from a.md']));
+    await waitFor(async () => expect((await getPlanner(opened.db, projectId)).cards.map((c) => c.card.name)).toEqual(['Note from a.md']));
   });
 });

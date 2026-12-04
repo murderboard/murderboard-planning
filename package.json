@@ -19,7 +19,8 @@
     "test": "vitest run",
     "mcp": "npm run start --silent -w @murderboard/mcp",
     "db:generate": "npm run db:generate -w @murderboard/core",
-    "db:seed": "npm run db:seed -w @murderboard/core"
+    "db:seed": "npm run db:seed -w @murderboard/core",
+    "db:migrate": "npm run db:migrate -w @murderboard/core"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

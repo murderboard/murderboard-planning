@@ -58,7 +58,15 @@ npm run dev:local  # everything on this machine only
 
 On first run the web page asks you to name a project and creates it with three acts. You can also run `npm run db:seed` to create an "Untitled mystery".
 
-`better-sqlite3` is a native module. `npm install` normally downloads a prebuilt binary for your machine; if it has to compile instead, you need the Xcode command line tools (`xcode-select --install`).
+The database is Postgres. Locally it runs in-process through [PGlite](https://pglite.dev) (no server to install); set `DATABASE_URL` to a `postgres://` connection string (for example Supabase) to use a real server instead.
+
+## Signing in (hosted use)
+
+Locally there is no sign-in; the API only listens on your own machine. When it is hosted, set `CLERK_SECRET_KEY`, `VITE_CLERK_PUBLISHABLE_KEY` and an allowlist (`ALLOWED_USER_IDS` or `ALLOWED_EMAILS`); see `.env.example`. Everything under `/api` then needs a signed-in, allowed person (the Clerk session cookie or a Bearer token). The allowlist matters because anyone can create a Clerk account; being signed in to Clerk is not enough. On Vercel, or with `REQUIRE_AUTH=1`, the server refuses all requests if sign-in isn't configured rather than serving the plan open. Also turn on Clerk's sign-up restrictions in its dashboard so strangers can't create accounts at all.
+
+## Deploying on Vercel
+
+`vercel.json` defines two services in one project: the web app (`apps/web`, static) and the API (`apps/api/src/index.ts`, a Hono function), with `/api/*` routed to the API. Import the repo in Vercel with the Services preset and set the environment from `.env.example` (`DATABASE_URL` with Supabase's pooler URL, the Supabase storage keys, and the Clerk keys and allowlist). Hosted, the API refuses to start without a real database and file storage instead of falling back to throwaway ones. Run `npm run db:migrate` against `DATABASE_URL` before a deploy that changes the schema (set `SKIP_MIGRATIONS=1` to stop the function doing it on startup).
 
 ## Using it on your phone
 
@@ -66,7 +74,7 @@ On first run the web page asks you to name a project and creates it with three a
 
 ## Agents (MCP)
 
-`apps/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. It can't change anything.
+`apps/mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports, and save a brainstorm into it as you talk. It opens the same database as the app through `packages/core`, so it always sees the current plan. Agents can add and edit but not delete, and can't change what readers have already seen. Set `MURDERBOARD_MCP_READONLY=1` to allow reading only.
 
 In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To connect Claude Code from other folders, the Claude desktop app or other MCP clients, see [docs/MCP.md](docs/MCP.md). claude.ai on the web and mobile can't connect yet.
 
@@ -81,6 +89,19 @@ In this repo, Claude Code picks it up from `.mcp.json` (approve it the first tim
 | `get_beat_plan` | Every beat in story order, with the answer key |
 | `get_timeline` | In-world chronology, public and true versions |
 | `get_continuity_issues` | The app's continuity warnings |
+
+| Write tool | What it does |
+| --- | --- |
+| `create_card` | New card, with aliases, private notes, facts and note sections in one call. Refuses a name already in use |
+| `add_facts` | Add facts (surface text, true meaning, tag) to a card |
+| `update_fact` | Rewrite a fact's text, true meaning or tag |
+| `update_card` | Change a card's name, type, aliases, private notes or culprit flag |
+| `add_card_note` | Append to a card's reference notes, e.g. a brainstorm summary |
+| `promote_fact` | Make a fact its own finding card, linked back to where it came from |
+| `connect_cards` | Link two cards, optionally revealed at a chapter or scene |
+| `place_beat` | Introduce, plant, surface, reframe, resolve or retire something in the story |
+| `add_structure_node` | Add an act, chapter or scene |
+| `add_timeline_event` | Add an in-world event, public and true versions |
 
 `projectId` can be left out when there is only one project. `MURDERBOARD_DB` works here too.
 
@@ -103,11 +124,13 @@ In this repo, Claude Code picks it up from `.mcp.json` (approve it the first tim
 packages/core   schema, migrations, database helpers, project logic (shared by everything)
 apps/api        small Hono API on loopback only; no auth, it is a local tool
 apps/web        Vite and React UI
-apps/mcp        read-only MCP server for agents, over stdio
-data/           the SQLite working file (data/murderboard.db) lives here and is not committed
+apps/mcp        MCP server for agents, over stdio
+data/           the local PGlite database (data/pglite/) lives here and is not committed
 docs/           plan, design notes and how to connect agents (MCP.md)
 ```
 
-The database lives at `data/murderboard.db`. Set `MURDERBOARD_DB` to use a different file.
+Generated files (the bible export, board images, the interactive page) go to `output/` by default (`MURDERBOARD_OUTPUT` changes it). Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (and optionally `SUPABASE_BUCKET`, default `planner`) to put them in a private Supabase Storage bucket instead. The Export tab can also download the bible or the published boards as a zip, which needs no folder at all.
+
+The local database lives in the folder `data/pglite`. Set `MURDERBOARD_DB` to use a different folder, or `DATABASE_URL` to use a Postgres server. The old SQLite file (`data/murderboard.db`) is no longer read; it gets imported into the new database by the migration script.
 
 Migrations are applied automatically whenever the database is opened.

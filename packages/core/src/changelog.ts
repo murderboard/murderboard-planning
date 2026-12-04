@@ -3,17 +3,16 @@ import { newId } from './ids';
 import { changelog } from './schema';
 
 /** Record a change so moves and canon corrections can be traced later. */
-export function logChange(
+export async function logChange(
   db: Executor,
   entry: { projectId: string; entityType: string; entityId: string; change: Record<string, unknown> },
-): void {
-  db.insert(changelog)
-    .values({
-      id: newId(),
-      projectId: entry.projectId,
-      entityType: entry.entityType,
-      entityId: entry.entityId,
-      change: entry.change,
-    })
-    .run();
+): Promise<void> {
+  await db.insert(changelog)
+        .values({
+          id: newId(),
+          projectId: entry.projectId,
+          entityType: entry.entityType,
+          entityId: entry.entityId,
+          change: entry.change,
+        });
 }

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { X } from './icons';
 
 /**
@@ -11,6 +11,7 @@ export function Sheet({
   title,
   titleLevel = 3,
   closeLabel = 'Close',
+  wide = false,
   onClose,
   children,
 }: {
@@ -19,26 +20,36 @@ export function Sheet({
   title: ReactNode;
   titleLevel?: 2 | 3;
   closeLabel?: string;
+  /** From 860px up, fill everything right of the nav instead of a narrow side panel. */
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
+  const [closing, setClosing] = useState(false);
+  /** A wide sheet plays its exit before unmounting, unless motion is reduced (or unavailable, as in tests). */
+  const close = useCallback(() => {
+    const animate = wide && typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate) return onClose();
+    setClosing(true);
+    window.setTimeout(onClose, 220);
+  }, [wide, onClose]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [close]);
   const Heading = titleLevel === 2 ? 'h2' : 'h3';
   return (
     <>
-      <div className="sheet-backdrop" onClick={onClose} aria-hidden="true" />
-      <aside className="sheet" aria-label={label}>
+      <div className={`sheet-backdrop${wide ? ' sheet-backdrop-wide' : ''}`} data-closing={closing || undefined} onClick={close} aria-hidden="true" />
+      <aside className={wide ? 'sheet sheet-wide' : 'sheet'} data-closing={closing || undefined} aria-label={label}>
         <div className="sheet-grip" aria-hidden="true" />
         <div className="sheet-head">
           <div style={{ minWidth: 0 }}>
             {kicker && <div className="kicker">{kicker}</div>}
             <Heading>{title}</Heading>
           </div>
-          <button type="button" className="btn btn-secondary btn-icon" aria-label={closeLabel} onClick={onClose}>
+          <button type="button" className="btn btn-secondary btn-icon" aria-label={closeLabel} onClick={close}>
             <X />
           </button>
         </div>

@@ -4,9 +4,8 @@
  *
  * It is built only from snapshots (the reader view), so it cannot reveal anything the reader hasn't seen.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Db } from './db';
+import { asStore, type FileStore } from './files';
 import { latestSnapshots } from './publish';
 import type { ReaderView } from './readerView';
 
@@ -98,7 +97,7 @@ aside .phase { color: #777; font-size: .75rem; }
   var next = document.getElementById('next');
   var NS = 'http://www.w3.org/2000/svg';
   var CARD_W = 220, PAD = 50;
-  var COLORS = { victim: '#c0392b', suspect: '#8e44ad', poi: '#2c7a7b', witness: '#2c7a7b', evidence: '#b9770e', location: '#2e6da4', event: '#555', other: '#555' };
+  var COLORS = { victim: '#c0392b', suspect: '#8e44ad', poi: '#2c7a7b', witness: '#2c7a7b', evidence: '#b9770e', location: '#2e6da4', event: '#555', finding: '#4d7c0f', other: '#555' };
   var BADGES = { suspected: 'Suspected', prime_suspect: 'Prime suspect', cleared: 'Cleared' };
 
   if (views.length === 0) {
@@ -289,12 +288,11 @@ aside .phase { color: #777; font-size: .75rem; }
 }
 
 /** The interactive page for everything published so far (the latest snapshot of each chapter). */
-export function buildInteractiveBoard(db: Db, projectId: string, title: string): string {
-  return buildInteractiveHtml(title, latestSnapshots(db, projectId).map((s) => s.readerView));
+export async function buildInteractiveBoard(db: Db, projectId: string, title: string): Promise<string> {
+  return buildInteractiveHtml(title, (await latestSnapshots(db, projectId)).map((s) => s.readerView));
 }
 
-export function writeInteractiveBoard(db: Db, projectId: string, title: string, dir: string): string {
-  mkdirSync(join(dir, 'board'), { recursive: true });
-  writeFileSync(join(dir, INTERACTIVE_PATH), buildInteractiveBoard(db, projectId, title));
+export async function writeInteractiveBoard(db: Db, projectId: string, title: string, target: string | FileStore): Promise<string> {
+  await asStore(target).put(INTERACTIVE_PATH, await buildInteractiveBoard(db, projectId, title));
   return INTERACTIVE_PATH;
 }

@@ -6,27 +6,30 @@
  *
  * Conventions
  * - Every row has a stable text id (ULID) so exports and snapshots can refer to it.
- * - `position` columns are REAL so an item can be inserted between two others
+ * - `position` columns are double precision so an item can be inserted between two others
  *   without renumbering a whole list (see positions.ts).
- * - Timestamps are epoch milliseconds.
+ * - Timestamps are timestamptz.
  * - Fields meant for the reader and fields that are private are kept apart
  *   (facts.surface_text vs facts.true_text, cards.private_notes, beats.note vs
  *   beats.reader_text) so reader-facing exports can never leak the answer key.
  */
 import { sql } from 'drizzle-orm';
 import {
-  type AnySQLiteColumn,
+  type AnyPgColumn,
+  boolean,
+  doublePrecision,
   index,
   integer,
+  jsonb,
+  pgTable,
   primaryKey,
-  real,
-  sqliteTable,
   text,
+  timestamp,
   uniqueIndex,
-} from 'drizzle-orm/sqlite-core';
+} from 'drizzle-orm/pg-core';
 
 // ---------------------------------------------------------------------------
-// Enumerations (stored as TEXT; validated in code)
+// Enumerations (stored as text; validated in code)
 // ---------------------------------------------------------------------------
 
 export const NODE_KINDS = ['act', 'chapter', 'scene'] as const;
@@ -44,6 +47,8 @@ export const CARD_TYPES = [
   'evidence',
   'location',
   'event',
+  /** A discovery big enough to sit on the board: a secret, a revelation, a turning point. */
+  'finding',
   'other',
 ] as const;
 export type CardType = (typeof CARD_TYPES)[number];
@@ -96,25 +101,22 @@ export interface ProjectSettings {
 // Shared column helpers
 // ---------------------------------------------------------------------------
 
-const nowMs = sql`(unixepoch() * 1000)`;
-
-const createdAt = () =>
-  integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs);
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
 const updatedAt = () =>
-  integer('updated_at', { mode: 'timestamp_ms' })
+  timestamp('updated_at', { withTimezone: true })
     .notNull()
-    .default(nowMs)
+    .defaultNow()
     .$onUpdate(() => new Date());
 
 // ---------------------------------------------------------------------------
 // Tables
 // ---------------------------------------------------------------------------
 
-export const projects = sqliteTable('projects', {
+export const projects = pgTable('projects', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
-  settings: text('settings', { mode: 'json' }).$type<ProjectSettings>().notNull().default({}),
+  settings: jsonb('settings').$type<ProjectSettings>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -126,18 +128,18 @@ export interface NodeMetaField {
   value: string;
 }
 
-export const nodes = sqliteTable(
+export const nodes = pgTable(
   'nodes',
   {
     id: text('id').primaryKey(),
     projectId: text('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
-    parentId: text('parent_id').references((): AnySQLiteColumn => nodes.id, {
+    parentId: text('parent_id').references((): AnyPgColumn => nodes.id, {
       onDelete: 'cascade',
     }),
     kind: text('kind', { enum: NODE_KINDS }).notNull(),
-    position: real('position').notNull(),
+    position: doublePrecision('position').notNull(),
     title: text('title').notNull(),
     summary: text('summary'),
     status: text('status', { enum: NODE_STATUSES }).notNull().default('planned'),
@@ -152,7 +154,7 @@ export const nodes = sqliteTable(
     warmBeat: text('warm_beat'),
     antagonistFelt: text('antagonist_felt'),
     /** Free-form labelled details (POV, setting, time of day...). */
-    meta: text('meta', { mode: 'json' }).$type<NodeMetaField[]>().notNull().default([]),
+    meta: jsonb('meta').$type<NodeMetaField[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -166,7 +168,7 @@ export interface CardSection {
   body: string;
 }
 
-export const cards = sqliteTable(
+export const cards = pgTable(
   'cards',
   {
     id: text('id').primaryKey(),
@@ -176,16 +178,16 @@ export const cards = sqliteTable(
     type: text('type', { enum: CARD_TYPES }).notNull(),
     name: text('name').notNull(),
     /** Other names the card goes by, e.g. the reader's name for a misdirected identity. */
-    aliases: text('aliases', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    aliases: jsonb('aliases').$type<string[]>().notNull().default([]),
     /** Private: never included in reader-facing output. */
     privateNotes: text('private_notes'),
     /** Private: longer reference write-ups (background, family, appearance). Never part of reader-facing output. */
-    sections: text('sections', { mode: 'json' }).$type<CardSection[]>().notNull().default([]),
+    sections: jsonb('sections').$type<CardSection[]>().notNull().default([]),
     image: text('image'),
     /** Private: this is who did it (an accomplice counts too). Only the answer key and bible pages say so. */
     /** Kept for reference but left out of this story: not in the planner, board, reader views or briefings. */
-    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
-    culprit: integer('culprit', { mode: 'boolean' }).notNull().default(false),
+    hidden: boolean('hidden').notNull().default(false),
+    culprit: boolean('culprit').notNull().default(false),
     canonStatus: text('canon_status', { enum: CANON_STATUSES }).notNull().default('current'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -198,7 +200,7 @@ export const cards = sqliteTable(
  * `surface_text` is what the reader reads it as; `true_text` is what it actually
  * means (null = the surface reading is accurate).
  */
-export const facts = sqliteTable(
+export const facts = pgTable(
   'facts',
   {
     id: text('id').primaryKey(),
@@ -208,7 +210,7 @@ export const facts = sqliteTable(
     surfaceText: text('surface_text').notNull(),
     trueText: text('true_text'),
     tag: text('tag', { enum: FACT_TAGS }).notNull().default('true'),
-    position: real('position').notNull(),
+    position: doublePrecision('position').notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -219,7 +221,7 @@ export const facts = sqliteTable(
  * A placement of a card or fact at a structure node. This is the only place
  * timing is stored. A beat at an act node means "somewhere in this act".
  */
-export const beats = sqliteTable(
+export const beats = pgTable(
   'beats',
   {
     id: text('id').primaryKey(),
@@ -238,7 +240,7 @@ export const beats = sqliteTable(
     note: text('note'),
     /** Only meaningful for `retire` beats. */
     retireDisplay: text('retire_display', { enum: RETIRE_DISPLAYS }),
-    position: real('position').notNull().default(0),
+    position: doublePrecision('position').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -248,7 +250,7 @@ export const beats = sqliteTable(
   ],
 );
 
-export const connections = sqliteTable(
+export const connections = pgTable(
   'connections',
   {
     id: text('id').primaryKey(),
@@ -264,7 +266,7 @@ export const connections = sqliteTable(
     type: text('type', { enum: CONNECTION_TYPES }).notNull().default('related'),
     label: text('label'),
     /** True when the reader is meant to draw this link themselves. */
-    readerShouldInfer: integer('reader_should_infer', { mode: 'boolean' })
+    readerShouldInfer: boolean('reader_should_infer')
       .notNull()
       .default(false),
     createdAt: createdAt(),
@@ -274,7 +276,7 @@ export const connections = sqliteTable(
 );
 
 /** When a connection is revealed (or retired) in the story. */
-export const connectionBeats = sqliteTable(
+export const connectionBeats = pgTable(
   'connection_beats',
   {
     id: text('id').primaryKey(),
@@ -296,7 +298,7 @@ export const connectionBeats = sqliteTable(
  * otherwise it is a chapter. A chapter with no row for a card inherits the
  * previous chapter's position (resolved in code).
  */
-export const layouts = sqliteTable(
+export const layouts = pgTable(
   'layouts',
   {
     id: text('id').primaryKey(),
@@ -307,19 +309,19 @@ export const layouts = sqliteTable(
     cardId: text('card_id')
       .notNull()
       .references(() => cards.id, { onDelete: 'cascade' }),
-    x: real('x').notNull(),
-    y: real('y').notNull(),
+    x: doublePrecision('x').notNull(),
+    y: doublePrecision('y').notNull(),
     pinStyle: text('pin_style'),
   },
   (t) => [
-    // SQLite treats NULLs as distinct, so overview and chapter scopes need separate indexes.
+    // Unique indexes treat NULLs as distinct, so overview and chapter scopes need separate indexes.
     uniqueIndex('layouts_overview_uq').on(t.cardId).where(sql`${t.scopeNodeId} IS NULL`),
     uniqueIndex('layouts_chapter_uq').on(t.scopeNodeId, t.cardId).where(sql`${t.scopeNodeId} IS NOT NULL`),
   ],
 );
 
 /** Hand-set suspicion of a card as of a chapter. */
-export const suspicion = sqliteTable(
+export const suspicion = pgTable(
   'suspicion',
   {
     cardId: text('card_id')
@@ -335,18 +337,18 @@ export const suspicion = sqliteTable(
 );
 
 /** Public-vs-truth master timeline. */
-export const timelineEvents = sqliteTable('timeline_events', {
+export const timelineEvents = pgTable('timeline_events', {
   id: text('id').primaryKey(),
   projectId: text('project_id')
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' }),
-  position: real('position').notNull(),
+  position: doublePrecision('position').notNull(),
   whenLabel: text('when_label').notNull(),
   publicVersion: text('public_version'),
   trueVersion: text('true_version'),
 });
 
-export const timelineEventCards = sqliteTable(
+export const timelineEventCards = pgTable(
   'timeline_event_cards',
   {
     eventId: text('event_id')
@@ -360,7 +362,7 @@ export const timelineEventCards = sqliteTable(
 );
 
 /** A frozen record of what the reader saw when a chapter was published. */
-export const snapshots = sqliteTable('snapshots', {
+export const snapshots = pgTable('snapshots', {
   id: text('id').primaryKey(),
   projectId: text('project_id')
     .notNull()
@@ -368,23 +370,23 @@ export const snapshots = sqliteTable('snapshots', {
   nodeId: text('node_id')
     .notNull()
     .references(() => nodes.id, { onDelete: 'cascade' }),
-  takenAt: integer('taken_at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
-  readerView: text('reader_view', { mode: 'json' }).notNull(),
-  layout: text('layout', { mode: 'json' }).notNull(),
+  takenAt: timestamp('taken_at', { withTimezone: true }).notNull().defaultNow(),
+  readerView: jsonb('reader_view').notNull(),
+  layout: jsonb('layout').notNull(),
   imagePath: text('image_path'),
 });
 
-export const changelog = sqliteTable(
+export const changelog = pgTable(
   'changelog',
   {
     id: text('id').primaryKey(),
     projectId: text('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
-    at: integer('at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
     entityType: text('entity_type').notNull(),
     entityId: text('entity_id').notNull(),
-    change: text('change', { mode: 'json' }).notNull(),
+    change: jsonb('change').notNull(),
   },
   (t) => [index('changelog_entity_idx').on(t.entityType, t.entityId)],
 );

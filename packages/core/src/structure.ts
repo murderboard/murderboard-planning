@@ -19,58 +19,56 @@ export interface AddNodeInput {
   afterId?: string | null;
 }
 
-function siblingsOf(db: Executor, projectId: string, parentId: string | null): StructureNode[] {
-  return db
-    .select()
-    .from(nodes)
-    .where(and(eq(nodes.projectId, projectId), parentId === null ? isNull(nodes.parentId) : eq(nodes.parentId, parentId)))
-    .orderBy(asc(nodes.position), asc(nodes.id))
-    .all();
+async function siblingsOf(db: Executor, projectId: string, parentId: string | null): Promise<StructureNode[]> {
+  return await db
+      .select()
+      .from(nodes)
+      .where(and(eq(nodes.projectId, projectId), parentId === null ? isNull(nodes.parentId) : eq(nodes.parentId, parentId)))
+      .orderBy(asc(nodes.position), asc(nodes.id));
 }
 
-export function getNode(db: Db, id: string): StructureNode {
-  const node = db.select().from(nodes).where(eq(nodes.id, id)).get();
+export async function getNode(db: Db, id: string): Promise<StructureNode> {
+  const node = (await db.select().from(nodes).where(eq(nodes.id, id)))[0];
   if (!node) throw new NotFoundError('Structure node not found.');
   return node;
 }
 
-export function addNode(db: Db, input: AddNodeInput): StructureNode {
+export async function addNode(db: Db, input: AddNodeInput): Promise<StructureNode> {
   const title = requireText(input.title, 'title');
   assertOneOf(input.kind, NODE_KINDS, 'kind');
 
-  return db.transaction((tx) => {
-    if (!tx.select().from(projects).where(eq(projects.id, input.projectId)).get()) {
-      throw new NotFoundError('Project not found.');
-    }
+  return await db.transaction(async (tx) => {
+      if (!(await tx.select().from(projects).where(eq(projects.id, input.projectId)))[0]) {
+        throw new NotFoundError('Project not found.');
+      }
 
-    const expected = PARENT_KIND[input.kind];
-    if (expected === null) {
-      if (input.parentId !== null) throw new ValidationError('An act has no parent.');
-    } else {
-      if (!input.parentId) throw new ValidationError(`A ${input.kind} must sit under a${expected === 'act' ? 'n' : ''} ${expected}.`);
-      const parent = tx.select().from(nodes).where(eq(nodes.id, input.parentId)).get();
-      if (!parent || parent.projectId !== input.projectId) throw new NotFoundError('Parent not found.');
-      if (parent.kind !== expected) throw new ValidationError(`A ${input.kind} must sit under a${expected === 'act' ? 'n' : ''} ${expected}.`);
-    }
+      const expected = PARENT_KIND[input.kind];
+      if (expected === null) {
+        if (input.parentId !== null) throw new ValidationError('An act has no parent.');
+      } else {
+        if (!input.parentId) throw new ValidationError(`A ${input.kind} must sit under a${expected === 'act' ? 'n' : ''} ${expected}.`);
+        const parent = (await tx.select().from(nodes).where(eq(nodes.id, input.parentId)))[0];
+        if (!parent || parent.projectId !== input.projectId) throw new NotFoundError('Parent not found.');
+        if (parent.kind !== expected) throw new ValidationError(`A ${input.kind} must sit under a${expected === 'act' ? 'n' : ''} ${expected}.`);
+      }
 
-    const siblings = siblingsOf(tx, input.projectId, input.parentId);
-    let position: number;
-    if (input.afterId) {
-      const i = siblings.findIndex((s) => s.id === input.afterId);
-      if (i === -1) throw new ValidationError('"afterId" is not a sibling.');
-      position = positionBetween(siblings[i]!.position, siblings[i + 1]?.position);
-    } else {
-      position = positionBetween(siblings.at(-1)?.position);
-    }
+      const siblings = await siblingsOf(tx, input.projectId, input.parentId);
+      let position: number;
+      if (input.afterId) {
+        const i = siblings.findIndex((s) => s.id === input.afterId);
+        if (i === -1) throw new ValidationError('"afterId" is not a sibling.');
+        position = positionBetween(siblings[i]!.position, siblings[i + 1]?.position);
+      } else {
+        position = positionBetween(siblings.at(-1)?.position);
+      }
 
-    const created = tx
-      .insert(nodes)
-      .values({ id: newId(), projectId: input.projectId, parentId: input.parentId, kind: input.kind, position, title })
-      .returning()
-      .get();
-    logChange(tx, { projectId: input.projectId, entityType: 'node', entityId: created.id, change: { op: 'add', kind: input.kind, title } });
-    return created;
-  });
+      const created = (await tx
+            .insert(nodes)
+            .values({ id: newId(), projectId: input.projectId, parentId: input.parentId, kind: input.kind, position, title })
+            .returning())[0]!;
+      await logChange(tx, { projectId: input.projectId, entityType: 'node', entityId: created.id, change: { op: 'add', kind: input.kind, title } });
+      return created;
+    });
 }
 
 export interface NodePatch {
@@ -99,8 +97,8 @@ export function cleanMeta(input: unknown): NodeMetaField[] {
   return out;
 }
 
-export function updateNode(db: Db, id: string, patch: NodePatch): StructureNode {
-  const existing = getNode(db, id);
+export async function updateNode(db: Db, id: string, patch: NodePatch): Promise<StructureNode> {
+  const existing = await getNode(db, id);
   const set: Partial<typeof nodes.$inferInsert> = {};
   if (patch.title !== undefined) set.title = requireText(patch.title, 'title');
   if (patch.status !== undefined) {
@@ -122,11 +120,11 @@ export function updateNode(db: Db, id: string, patch: NodePatch): StructureNode 
   }
   if (Object.keys(set).length === 0) return existing;
 
-  return db.transaction((tx) => {
-    const updated = tx.update(nodes).set(set).where(eq(nodes.id, id)).returning().get();
-    logChange(tx, { projectId: existing.projectId, entityType: 'node', entityId: id, change: { op: 'update', patch: set } });
-    return updated;
-  });
+  return await db.transaction(async (tx) => {
+      const updated = (await tx.update(nodes).set(set).where(eq(nodes.id, id)).returning())[0]!;
+      await logChange(tx, { projectId: existing.projectId, entityType: 'node', entityId: id, change: { op: 'update', patch: set } });
+      return updated;
+    });
 }
 
 export interface MoveNodeInput {
@@ -142,18 +140,18 @@ export interface MoveNodeInput {
  * a scene into another chapter). Everything beneath it, and every beat placed in it, goes along. Changing the
  * order of anything readers have already seen needs confirmation.
  */
-export function moveNode(db: Db, id: string, input: MoveNodeInput): StructureNode {
-  const { node, doomed } = subtreeOf(db, id);
+export async function moveNode(db: Db, id: string, input: MoveNodeInput): Promise<StructureNode> {
+  const { node, doomed } = await subtreeOf(db, id);
   const wantKind = PARENT_KIND[node.kind];
   if (wantKind === null) {
     if (input.parentId !== null) throw new ValidationError('An act sits at the top of the story and cannot have a parent.');
   } else {
-    const parent = input.parentId ? getNode(db, input.parentId) : null;
+    const parent = input.parentId ? await getNode(db, input.parentId) : null;
     if (!parent || parent.projectId !== node.projectId || parent.kind !== wantKind) {
       throw new ValidationError(`A ${node.kind} can only go inside a${wantKind === 'act' ? 'n' : ''} ${wantKind}.`);
     }
   }
-  const siblings = siblingsOf(db, node.projectId, input.parentId).filter((s) => s.id !== id);
+  const siblings = (await siblingsOf(db, node.projectId, input.parentId)).filter((s) => s.id !== id);
   let index = siblings.length;
   if (input.beforeId) {
     index = siblings.findIndex((s) => s.id === input.beforeId);
@@ -163,30 +161,30 @@ export function moveNode(db: Db, id: string, input: MoveNodeInput): StructureNod
   const after = siblings[index];
 
   // Nothing to do when it would land exactly where it already is.
-  const current = siblingsOf(db, node.projectId, node.parentId);
+  const current = await siblingsOf(db, node.projectId, node.parentId);
   if (input.parentId === node.parentId && current.findIndex((s) => s.id === id) === index) return node;
 
-  const all = db.select().from(nodes).where(eq(nodes.projectId, node.projectId)).all();
+  const all = await db.select().from(nodes).where(eq(nodes.projectId, node.projectId));
   const published =
-    db.select().from(beats).all().filter((b) => doomed.has(b.nodeId) && b.status === 'published').length +
+    (await db.select().from(beats)).filter((b) => doomed.has(b.nodeId) && b.status === 'published').length +
     all.filter((n) => doomed.has(n.id) && n.status === 'published').length +
-    db.select().from(snapshots).where(eq(snapshots.projectId, node.projectId)).all().filter((s) => doomed.has(s.nodeId)).length;
+    (await db.select().from(snapshots).where(eq(snapshots.projectId, node.projectId))).filter((s) => doomed.has(s.nodeId)).length;
   if (published > 0 && !input.confirmPublished) {
     throw new ConfirmationRequiredError(`${node.title} has already been published. Moving it changes the order readers have seen, and its published boards keep the old chapter numbers.`);
   }
 
   const position = positionBetween(before?.position, after?.position);
-  return db.transaction((tx) => {
-    const moved = tx.update(nodes).set({ parentId: input.parentId, position }).where(eq(nodes.id, id)).returning().get();
-    logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'move', from: node.parentId, to: input.parentId } });
-    return moved;
-  });
+  return await db.transaction(async (tx) => {
+      const moved = (await tx.update(nodes).set({ parentId: input.parentId, position }).where(eq(nodes.id, id)).returning())[0]!;
+      await logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'move', from: node.parentId, to: input.parentId } });
+      return moved;
+    });
 }
 
 /** Swap a node one place earlier or later among its siblings. No-op at the ends. */
-export function reorderNode(db: Db, id: string, direction: 'earlier' | 'later'): StructureNode {
-  const node = getNode(db, id);
-  const siblings = siblingsOf(db, node.projectId, node.parentId);
+export async function reorderNode(db: Db, id: string, direction: 'earlier' | 'later'): Promise<StructureNode> {
+  const node = await getNode(db, id);
+  const siblings = await siblingsOf(db, node.projectId, node.parentId);
   const i = siblings.findIndex((s) => s.id === id);
 
   let position: number | undefined;
@@ -197,11 +195,11 @@ export function reorderNode(db: Db, id: string, direction: 'earlier' | 'later'):
   }
   if (position === undefined) return node;
 
-  return db.transaction((tx) => {
-    const moved = tx.update(nodes).set({ position }).where(eq(nodes.id, id)).returning().get();
-    logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'reorder', direction } });
-    return moved;
-  });
+  return await db.transaction(async (tx) => {
+      const moved = (await tx.update(nodes).set({ position }).where(eq(nodes.id, id)).returning())[0]!;
+      await logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'reorder', direction } });
+      return moved;
+    });
 }
 
 export interface NodeDeletionImpact {
@@ -220,9 +218,9 @@ export interface NodeDeletionImpact {
   connectionReveals: number;
 }
 
-function subtreeOf(db: Executor, id: string): { node: StructureNode; doomed: Set<string>; all: StructureNode[] } {
-  const node = getNode(db, id);
-  const all = db.select().from(nodes).where(eq(nodes.projectId, node.projectId)).all();
+async function subtreeOf(db: Executor, id: string): Promise<{ node: StructureNode; doomed: Set<string>; all: StructureNode[] }> {
+  const node = await getNode(db, id);
+  const all = await db.select().from(nodes).where(eq(nodes.projectId, node.projectId));
   const doomed = new Set<string>([id]);
   for (let grew = true; grew; ) {
     grew = false;
@@ -237,10 +235,10 @@ function subtreeOf(db: Executor, id: string): { node: StructureNode; doomed: Set
 }
 
 /** What deleting this node would take with it, for the "are you sure" prompt. Changes nothing. */
-export function nodeDeletionImpact(db: Db, id: string): NodeDeletionImpact {
-  const { node, doomed, all } = subtreeOf(db, id);
+export async function nodeDeletionImpact(db: Db, id: string): Promise<NodeDeletionImpact> {
+  const { node, doomed, all } = await subtreeOf(db, id);
   const inTree = all.filter((n) => doomed.has(n.id) && n.id !== id);
-  const affected = db.select().from(beats).all().filter((b) => doomed.has(b.nodeId));
+  const affected = (await db.select().from(beats)).filter((b) => doomed.has(b.nodeId));
   const count = <T,>(rows: T[], key: (r: T) => string | null) => rows.filter((r) => { const k = key(r); return k !== null && doomed.has(k); }).length;
   return {
     title: node.title,
@@ -249,10 +247,10 @@ export function nodeDeletionImpact(db: Db, id: string): NodeDeletionImpact {
     scenes: inTree.filter((n) => n.kind === 'scene').length,
     beats: affected.length,
     publishedBeats: affected.filter((b) => b.status === 'published').length,
-    chapterBoards: count(db.select().from(layouts).where(eq(layouts.projectId, node.projectId)).all(), (r) => r.scopeNodeId),
-    suspicionLevels: count(db.select().from(suspicion).all(), (r) => r.nodeId),
-    publishedSnapshots: count(db.select().from(snapshots).where(eq(snapshots.projectId, node.projectId)).all(), (r) => r.nodeId),
-    connectionReveals: count(db.select().from(connectionBeats).all(), (r) => r.nodeId),
+    chapterBoards: count(await db.select().from(layouts).where(eq(layouts.projectId, node.projectId)), (r) => r.scopeNodeId),
+    suspicionLevels: count(await db.select().from(suspicion), (r) => r.nodeId),
+    publishedSnapshots: count(await db.select().from(snapshots).where(eq(snapshots.projectId, node.projectId)), (r) => r.nodeId),
+    connectionReveals: count(await db.select().from(connectionBeats), (r) => r.nodeId),
   };
 }
 
@@ -268,10 +266,10 @@ export interface DeleteNodeResult {
  * the deleted node's parent, so a deleted chapter's beats become act-level rather than lost.
  * Deleting an act removes its beats.
  */
-export function deleteNode(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): DeleteNodeResult {
-  const { node, doomed } = subtreeOf(db, id);
+export async function deleteNode(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): Promise<DeleteNodeResult> {
+  const { node, doomed } = await subtreeOf(db, id);
 
-  const affected = db.select().from(beats).orderBy(asc(beats.position), asc(beats.id)).all().filter((b) => doomed.has(b.nodeId));
+  const affected = (await db.select().from(beats).orderBy(asc(beats.position), asc(beats.id))).filter((b) => doomed.has(b.nodeId));
   const published = affected.filter((b) => b.status === 'published').length;
   if (published > 0 && !opts.confirmPublished) {
     throw new ConfirmationRequiredError(
@@ -279,32 +277,31 @@ export function deleteNode(db: Db, id: string, opts: { confirmPublished?: boolea
     );
   }
 
-  return db.transaction((tx) => {
-    let movedBeats = 0;
-    let removedBeats = 0;
-    const parentId = node.parentId;
+  return await db.transaction(async (tx) => {
+      let movedBeats = 0;
+      let removedBeats = 0;
+      const parentId = node.parentId;
 
-    for (const b of affected) {
-      if (!parentId) {
-        removedBeats++;
-        continue; // cascade removes it with the act
+      for (const b of affected) {
+        if (!parentId) {
+          removedBeats++;
+          continue; // cascade removes it with the act
+        }
+        const duplicate = (await tx
+                .select()
+                .from(beats)
+                .where(and(eq(beats.targetType, b.targetType), eq(beats.targetId, b.targetId), eq(beats.nodeId, parentId), eq(beats.kind, b.kind))))[0];
+        if (duplicate) {
+          await tx.delete(beats).where(eq(beats.id, b.id));
+          removedBeats++;
+        } else {
+          await tx.update(beats).set({ nodeId: parentId }).where(eq(beats.id, b.id));
+          movedBeats++;
+        }
       }
-      const duplicate = tx
-        .select()
-        .from(beats)
-        .where(and(eq(beats.targetType, b.targetType), eq(beats.targetId, b.targetId), eq(beats.nodeId, parentId), eq(beats.kind, b.kind)))
-        .get();
-      if (duplicate) {
-        tx.delete(beats).where(eq(beats.id, b.id)).run();
-        removedBeats++;
-      } else {
-        tx.update(beats).set({ nodeId: parentId }).where(eq(beats.id, b.id)).run();
-        movedBeats++;
-      }
-    }
 
-    tx.delete(nodes).where(eq(nodes.id, id)).run();
-    logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'delete', title: node.title, kind: node.kind, movedBeats, removedBeats } });
-    return { movedBeats, removedBeats };
-  });
+      await tx.delete(nodes).where(eq(nodes.id, id));
+      await logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: id, change: { op: 'delete', title: node.title, kind: node.kind, movedBeats, removedBeats } });
+      return { movedBeats, removedBeats };
+    });
 }

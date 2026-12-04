@@ -10,16 +10,19 @@
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
-    "db:seed": "tsx src/seed.ts"
+    "db:seed": "tsx src/seed.ts",
+    "db:migrate": "tsx src/migrate.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@resvg/resvg-js": "^2.6.2",
-    "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
+    "postgres": "^4.2.0",
     "ulid": "^3.0.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "better-sqlite3": "^13.2.0",
     "drizzle-kit": "^0.31.11"
   }
 }

@@ -11,35 +11,36 @@ let ch: StructureNode[];
 let cardId: string;
 let projectId: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   window.localStorage.clear();
-  opened = openDb(':memory:');
+  opened = await openDb(':memory:');
   const app = createApp(opened.db);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-  const tree = createProject(opened.db, { title: 'Test mystery' });
+  const tree = await createProject(opened.db, { title: 'Test mystery' });
   projectId = tree.project.id;
   const act = tree.structure[0]!.node;
-  ch = [1, 2, 3].map((n) => addNode(opened.db, { projectId, parentId: act.id, kind: 'chapter', title: `Ch ${n}` }));
-  cardId = createCard(opened.db, { projectId, type: 'victim', name: 'Della' }).id;
+  ch = [];
+  for (const n of [1, 2, 3]) ch.push(await addNode(opened.db, { projectId, parentId: act.id, kind: 'chapter', title: `Ch ${n}` }));
+  cardId = (await createCard(opened.db, { projectId, type: 'victim', name: 'Della' })).id;
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  opened.close();
+  await opened.close();
 });
 
 const chip = (name: RegExp) => screen.findByRole('button', { name });
 const editor = () => screen.findByLabelText('Beat editor');
-const beatRow = () => opened.db.query.beats.findFirst().sync();
+const beatRow = async () => await opened.db.query.beats.findFirst();
 
 describe('plan view', () => {
   it("calls a fact's surface beat 'Introduce' and a card's 'Surface'", async () => {
-    const fact = createFact(opened.db, { cardId, surfaceText: 'Wore a red coat' });
-    createBeat(opened.db, { targetType: 'fact', targetId: fact.id, nodeId: ch[0]!.id, kind: 'surface' });
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[1]!.id, kind: 'surface' });
+    const fact = await createFact(opened.db, { cardId, surfaceText: 'Wore a red coat' });
+    await createBeat(opened.db, { targetType: 'fact', targetId: fact.id, nodeId: ch[0]!.id, kind: 'surface' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[1]!.id, kind: 'surface' });
     render(<App />);
     expect(await chip(/^Surface Della in Ch 2/)).toBeTruthy();
     await userEvent.click(await chip(/^Introduce Wore a red coat in Ch 1/));
@@ -50,11 +51,11 @@ describe('plan view', () => {
 
   it('shows an empty state when there are no cards, and adds one from the quick-add bar', async () => {
     cleanup();
-    const other = openDb(':memory:');
+    const other = await openDb(':memory:');
     const app = createApp(other.db);
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-    const tree = createProject(other.db, { title: 'Blank' });
-    addNode(other.db, { projectId: tree.project.id, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: 'Ch 1' });
+    const tree = await createProject(other.db, { title: 'Blank' });
+    await addNode(other.db, { projectId: tree.project.id, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: 'Ch 1' });
     render(<App />);
     expect(await screen.findByText(/No cards yet/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Fact' }));
@@ -64,12 +65,12 @@ describe('plan view', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add card' }));
     expect(await screen.findByRole('grid', { name: 'Beat planner' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open Theo' })).toBeTruthy();
-    other.close();
+    await other.close();
   });
 
   it('shows one card at a time, picked from the chips', async () => {
-    const theo = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' });
-    createFact(opened.db, { cardId: theo.id, surfaceText: 'Owed Della money' });
+    const theo = await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' });
+    await createFact(opened.db, { cardId: theo.id, surfaceText: 'Owed Della money' });
     render(<App />);
     const cards = within(await screen.findByRole('group', { name: 'Cards' }));
     expect(cards.getByRole('button', { name: /Della/ }).getAttribute('aria-pressed')).toBe('true');
@@ -88,8 +89,8 @@ describe('plan view', () => {
   });
 
   it('moves a beat from the sheet and updates needs-attention', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[2]!.id, kind: 'introduce' });
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[2]!.id, kind: 'introduce' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Needs attention: 1' }));
     expect(await screen.findByText(/before it is introduced/)).toBeTruthy();
@@ -103,8 +104,8 @@ describe('plan view', () => {
   });
 
   it('opens the beat behind a needs-attention item', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[2]!.id, kind: 'introduce' });
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[2]!.id, kind: 'introduce' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'surface' });
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Needs attention: 1' }));
     await userEvent.click(await screen.findByRole('button', { name: /before it is introduced/ }));
@@ -113,7 +114,7 @@ describe('plan view', () => {
   });
 
   it('moves a beat by dragging it to another chapter', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
     const beat = await chip(/Introduce Della in Ch 1/);
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
@@ -125,8 +126,8 @@ describe('plan view', () => {
   });
 
   it("does not accept a drop on a fact's row", async () => {
-    const fact = createFact(opened.db, { cardId, surfaceText: 'Found at dawn' });
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    const fact = await createFact(opened.db, { cardId, surfaceText: 'Found at dawn' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
     const beat = await chip(/Introduce Della in Ch 1/);
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
@@ -136,7 +137,7 @@ describe('plan view', () => {
   });
 
   it('asks before moving a published beat, and leaves it alone if declined', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce', status: 'published' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce', status: 'published' });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<App />);
     await userEvent.click(await chip(/Introduce Della in Ch 1 \(published\)/));
@@ -152,7 +153,7 @@ describe('plan view', () => {
   });
 
   it('warns when moving a drafted beat', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce', status: 'drafted' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce', status: 'drafted' });
     render(<App />);
     await userEvent.click(await chip(/Introduce Della in Ch 1 \(drafted\)/));
     await userEvent.selectOptions(within(await editor()).getByLabelText('Placed in'), ch[1]!.id);
@@ -160,7 +161,7 @@ describe('plan view', () => {
   });
 
   it('autosaves beat changes, including a retire display choice and a typed note', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
     await userEvent.click(await chip(/Introduce Della in Ch 1/));
     const sheet = within(await editor());
@@ -170,11 +171,11 @@ describe('plan view', () => {
     await userEvent.click(within(await screen.findByRole('group', { name: 'When it retires' })).getByRole('button', { name: 'Stays, marked resolved' }));
     await userEvent.click(within(within(await editor()).getByRole('group', { name: 'Status' })).getByRole('button', { name: 'drafted' }));
     await userEvent.type(within(await editor()).getByLabelText('Private note'), 'cleared by alibi');
-    await waitFor(() => expect(beatRow()).toMatchObject({ kind: 'retire', retireDisplay: 'resolved', status: 'drafted', note: 'cleared by alibi' }), { timeout: 2000 });
+    await waitFor(async () => expect(await beatRow()).toMatchObject({ kind: 'retire', retireDisplay: 'resolved', status: 'drafted', note: 'cleared by alibi' }), { timeout: 2000 });
   });
 
   it('saves a note still being typed when the sheet closes', async () => {
-    createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
     render(<App />);
     await userEvent.click(await chip(/Introduce Della in Ch 1/));
     const sheet = within(await editor());
@@ -183,7 +184,7 @@ describe('plan view', () => {
       await userEvent.click(sheet.getByRole('button', { name: 'Close editor' }));
     });
     expect(screen.queryByLabelText('Beat editor')).toBeNull();
-    await waitFor(() => expect(beatRow()?.readerText).toBe('A body in the library'));
+    await waitFor(async () => expect((await beatRow())?.readerText).toBe('A body in the library'));
   });
 
   it('lists every act and chapter across the grid', async () => {
@@ -206,7 +207,31 @@ describe('plan view', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
     await userEvent.type(screen.getByLabelText('Private note on Della'), 'Hated boats');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    await waitFor(() => expect(opened.sqlite.prepare('SELECT private_notes FROM cards WHERE id = ?').get(cardId)).toEqual({ private_notes: 'Owed money\nHated boats' }));
+    await waitFor(async () => expect((await opened.query('SELECT private_notes FROM cards WHERE id = $1', [cardId]))[0]).toEqual({ private_notes: 'Owed money\nHated boats' }));
+  });
+});
+
+describe('facts on the plan', () => {
+  it('adds a fact from the row at the end of the plan, and keeps the field ready for the next one', async () => {
+    render(<App />);
+    await screen.findByRole('grid', { name: 'Beat planner' });
+    const field = screen.getByLabelText('New fact on the plan for Della');
+    await userEvent.type(field, 'Found at dawn{Enter}');
+    expect(await screen.findByRole('rowheader', { name: 'Found at dawn' })).toBeTruthy();
+    expect(screen.getByLabelText('New fact on the plan for Della')).toHaveProperty('value', '');
+    await userEvent.type(screen.getByLabelText('New fact on the plan for Della'), 'Wore a red coat');
+    await userEvent.click(screen.getByRole('button', { name: 'Add fact to Della' }));
+    expect(await screen.findByRole('rowheader', { name: 'Wore a red coat' })).toBeTruthy();
+  });
+
+  it('opens the card drawer at a fact when its header is tapped', async () => {
+    await createFact(opened.db, { cardId, surfaceText: 'Wore a red coat' });
+    await createFact(opened.db, { cardId, surfaceText: 'Owed money' });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit fact: Owed money' }));
+    const drawer = await screen.findByLabelText('Card drawer');
+    expect(await within(drawer).findByRole('form', { name: 'Fact: Owed money' })).toBeTruthy();
+    expect(within(drawer).queryByRole('form', { name: 'Fact: Wore a red coat' })).toBeNull();
   });
 });
 

@@ -6,7 +6,7 @@ export const BEAT_KINDS = ['introduce', 'plant', 'surface', 'reframe', 'resolve'
 export const BEAT_AUDIENCES = ['reader', 'protagonist', 'both'] as const satisfies readonly BeatAudience[];
 export const BEAT_STATUSES = ['planned', 'drafted', 'published'] as const satisfies readonly BeatStatus[];
 export const RETIRE_DISPLAYS = ['remove', 'resolved'] as const satisfies readonly RetireDisplay[];
-export const CARD_TYPES = ['victim', 'suspect', 'poi', 'witness', 'evidence', 'location', 'event', 'other'] as const satisfies readonly CardType[];
+export const CARD_TYPES = ['victim', 'suspect', 'poi', 'witness', 'evidence', 'location', 'event', 'finding', 'other'] as const satisfies readonly CardType[];
 export const FACT_TAGS = ['true', 'red_herring', 'misleading'] as const satisfies readonly FactTag[];
 
 export const CONNECTION_TYPES = ['implicates', 'alibi', 'contradicts', 'found_at', 'related', 'other'] as const satisfies readonly ConnectionType[];

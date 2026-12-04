@@ -3,8 +3,7 @@
  * card positions), so rearranging the board later never alters a board you already published.
  */
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { asStore, type FileStore } from './files';
 import { computeSpans } from './continuity';
 import type { Db } from './db';
 import { NotFoundError } from './errors';
@@ -38,20 +37,20 @@ const toSnapshot = (row: typeof snapshots.$inferSelect): Snapshot => ({
   layout: row.layout as Snapshot['layout'],
 });
 
-export function listSnapshots(db: Db, projectId: string): Snapshot[] {
-  return db.select().from(snapshots).where(eq(snapshots.projectId, projectId)).orderBy(asc(snapshots.id)).all().map(toSnapshot);
+export async function listSnapshots(db: Db, projectId: string): Promise<Snapshot[]> {
+  return (await db.select().from(snapshots).where(eq(snapshots.projectId, projectId)).orderBy(asc(snapshots.id))).map(toSnapshot);
 }
 
-export function getSnapshot(db: Db, id: string): Snapshot {
-  const row = db.select().from(snapshots).where(eq(snapshots.id, id)).get();
+export async function getSnapshot(db: Db, id: string): Promise<Snapshot> {
+  const row = (await db.select().from(snapshots).where(eq(snapshots.id, id)))[0];
   if (!row) throw new NotFoundError('Snapshot not found.');
   return toSnapshot(row);
 }
 
 /** The most recent snapshot of each chapter, in story order. */
-export function latestSnapshots(db: Db, projectId: string): Snapshot[] {
+export async function latestSnapshots(db: Db, projectId: string): Promise<Snapshot[]> {
   const latest = new Map<string, Snapshot>();
-  for (const s of listSnapshots(db, projectId)) latest.set(s.nodeId, s);
+  for (const s of await listSnapshots(db, projectId)) latest.set(s.nodeId, s);
   return [...latest.values()];
 }
 
@@ -59,28 +58,35 @@ export function imageBaseName(view: ReaderView): string {
   return `boards/${String(view.chapter.number).padStart(2, '0')}-${slugify(view.chapter.title)}`;
 }
 
-/** Write a snapshot's SVG and PNG into a folder. Returns the relative paths. */
-export function writeSnapshotImages(snapshot: Snapshot, dir: string): string[] {
+/** The three files drawn from a snapshot: its SVG, PNG and reader-view JSON, keyed by relative path. */
+export function snapshotImageFiles(snapshot: Snapshot): { path: string; data: string | Uint8Array }[] {
   const base = imageBaseName(snapshot.readerView);
   const svg = renderBoardSvg(snapshot.readerView);
-  const out = [`${base}.svg`, `${base}.png`, `${base}.json`];
-  mkdirSync(dirname(join(dir, base)), { recursive: true });
-  writeFileSync(join(dir, out[0]!), svg);
-  writeFileSync(join(dir, out[1]!), renderBoardPng(svg));
-  writeFileSync(join(dir, out[2]!), JSON.stringify(snapshot.readerView, null, 2) + '\n');
-  return out;
+  return [
+    { path: `${base}.svg`, data: svg },
+    { path: `${base}.png`, data: renderBoardPng(svg) },
+    { path: `${base}.json`, data: JSON.stringify(snapshot.readerView, null, 2) + '\n' },
+  ];
+}
+
+/** Write a snapshot's SVG, PNG and JSON into a folder or store. Returns the relative paths. */
+export async function writeSnapshotImages(snapshot: Snapshot, target: string | FileStore): Promise<string[]> {
+  const store = asStore(target);
+  const files = snapshotImageFiles(snapshot);
+  for (const f of files) await store.put(f.path, f.data);
+  return files.map((f) => f.path);
 }
 
 /**
  * Publish a chapter: take a snapshot of the reader's view, and mark the beats placed in that chapter (and
  * its scenes) as published. Publishing again takes a fresh snapshot and keeps the old one.
  */
-export function publishChapter(db: Db, chapterId: string, opts: { imageDir?: string } = {}): PublishResult {
-  const node = db.select().from(nodes).where(eq(nodes.id, chapterId)).get();
+export async function publishChapter(db: Db, chapterId: string, opts: { imageDir?: string; store?: FileStore } = {}): Promise<PublishResult> {
+  const node = (await db.select().from(nodes).where(eq(nodes.id, chapterId)))[0];
   if (!node) throw new NotFoundError('Chapter not found.');
-  const view = buildReaderView(db, node.projectId, chapterId);
+  const view = await buildReaderView(db, node.projectId, chapterId);
 
-  const allNodes = db.select().from(nodes).where(eq(nodes.projectId, node.projectId)).all();
+  const allNodes = await db.select().from(nodes).where(eq(nodes.projectId, node.projectId));
   const spans = computeSpans(allNodes);
   const mine = spans.get(chapterId);
   const here = allNodes.filter((n) => {
@@ -93,28 +99,28 @@ export function publishChapter(db: Db, chapterId: string, opts: { imageDir?: str
   const earlier = allNodes.filter((n) => n.kind === 'chapter' && (spans.get(n.id)?.start ?? 0) < (mine?.start ?? 0) && n.status !== 'published');
   if (earlier.length > 0) warnings.push(`Earlier chapters not marked published: ${earlier.map((n) => n.title).join(', ')}.`);
 
-  const atHere = db.select().from(beats).where(inArray(beats.nodeId, ids)).all();
+  const atHere = await db.select().from(beats).where(inArray(beats.nodeId, ids));
   const unwritten = atHere.filter((b) => b.status === 'planned').length;
   if (unwritten > 0) warnings.push(`${unwritten} beat${unwritten === 1 ? ' was' : 's were'} still marked planned in this chapter and are now published. Check they made it into the prose.`);
 
   const id = newId();
-  db.transaction((tx) => {
-    tx.insert(snapshots)
-      .values({ id, projectId: node.projectId, nodeId: chapterId, readerView: view, layout: view.cards.map((c) => ({ cardId: c.id, x: c.x, y: c.y })), imagePath: null })
-      .run();
-    tx.update(beats).set({ status: 'published' }).where(and(inArray(beats.nodeId, ids))).run();
-    const connIds = tx.select({ id: connections.id }).from(connections).where(eq(connections.projectId, node.projectId)).all().map((c) => c.id);
-    if (connIds.length > 0) tx.update(connectionBeats).set({ status: 'published' }).where(and(inArray(connectionBeats.nodeId, ids), inArray(connectionBeats.connectionId, connIds))).run();
-    tx.update(nodes).set({ status: 'published' }).where(eq(nodes.id, chapterId)).run();
-    logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: chapterId, change: { published: true, snapshotId: id, cards: view.cards.length } });
-  });
+  await db.transaction(async (tx) => {
+        await tx.insert(snapshots)
+                .values({ id, projectId: node.projectId, nodeId: chapterId, readerView: view, layout: view.cards.map((c) => ({ cardId: c.id, x: c.x, y: c.y })), imagePath: null });
+        await tx.update(beats).set({ status: 'published' }).where(and(inArray(beats.nodeId, ids)));
+        const connIds = (await tx.select({ id: connections.id }).from(connections).where(eq(connections.projectId, node.projectId))).map((c) => c.id);
+        if (connIds.length > 0) await tx.update(connectionBeats).set({ status: 'published' }).where(and(inArray(connectionBeats.nodeId, ids), inArray(connectionBeats.connectionId, connIds)));
+        await tx.update(nodes).set({ status: 'published' }).where(eq(nodes.id, chapterId));
+        await logChange(tx, { projectId: node.projectId, entityType: 'node', entityId: chapterId, change: { published: true, snapshotId: id, cards: view.cards.length } });
+      });
 
-  let snapshot = getSnapshot(db, id);
+  let snapshot = await getSnapshot(db, id);
   let files: string[] = [];
-  if (opts.imageDir) {
-    files = writeSnapshotImages(snapshot, opts.imageDir);
-    db.update(snapshots).set({ imagePath: files[1]! }).where(eq(snapshots.id, id)).run();
-    snapshot = getSnapshot(db, id);
+  const target = opts.store ?? opts.imageDir;
+  if (target) {
+    files = await writeSnapshotImages(snapshot, target);
+    await db.update(snapshots).set({ imagePath: files[1]! }).where(eq(snapshots.id, id));
+    snapshot = await getSnapshot(db, id);
   }
   return { snapshot, warnings, files };
 }

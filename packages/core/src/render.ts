@@ -42,7 +42,7 @@ interface Laid {
   lines: string[][];
 }
 
-const TYPE_COLOR: Record<string, string> = { victim: '#c0392b', suspect: '#8e44ad', poi: '#2c7a7b', witness: '#2c7a7b', evidence: '#b9770e', location: '#2e6da4', event: '#555', other: '#555' };
+const TYPE_COLOR: Record<string, string> = { victim: '#c0392b', suspect: '#8e44ad', poi: '#2c7a7b', witness: '#2c7a7b', evidence: '#b9770e', location: '#2e6da4', event: '#555', finding: '#4d7c0f', other: '#555' };
 const SUSPICION_LABEL = { suspected: 'SUSPECTED', prime_suspect: 'PRIME SUSPECT', cleared: 'CLEARED' } as const;
 
 export function renderBoardSvg(view: ReaderView): string {

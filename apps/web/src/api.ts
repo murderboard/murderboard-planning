@@ -16,8 +16,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Called once on a 401, to renew the sign-in session. Set by the app when sign-in is on. */
+let renewSession: (() => Promise<boolean>) | null = null;
+export const setSessionRenewer = (fn: (() => Promise<boolean>) | null) => {
+  renewSession = fn;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  let res = await fetch(path, init);
+  if (res.status === 401 && renewSession && (await renewSession())) res = await fetch(path, init);
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code);
   return body as T;
@@ -54,6 +61,8 @@ export const api = {
     send<{ fact: Fact }>('POST', `/api/cards/${cardId}/facts`, input),
   updateFact: (id: string, patch: FactPatch) => send('PATCH', `/api/facts/${id}`, patch),
   deleteFact: (id: string, confirmPublished = false) => send('DELETE', `/api/facts/${id}${confirmQuery(confirmPublished)}`),
+  /** Turn a fact into its own card (a finding), linked back to the card it came from. */
+  promoteFact: (id: string, confirmPublished = false) => send<{ card: Card; connection: { id: string } }>('POST', `/api/facts/${id}/promote${confirmQuery(confirmPublished)}`, {}),
 
   addBeat: (input: CreateBeatInput) => send<{ beat: Beat }>('POST', '/api/beats', input),
   updateBeat: (id: string, patch: BeatPatch, confirmPublished = false) =>

@@ -3,10 +3,11 @@ dist/
 *.tsbuildinfo
 .DS_Store
 
-# Local data: the SQLite working file stays out of git
+# Local data: the working databases stay out of git
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/pglite/
 
 .env
 .env.local

@@ -44,39 +44,39 @@ export function suspicionAt(allNodes: StructureNode[], allCards: Pick<Card, 'id'
   return out;
 }
 
-export function getSuspicion(db: Db, projectId: string, scopeNodeId: string | null): SuspicionAt[] {
-  const allNodes = db.select().from(nodes).where(eq(nodes.projectId, projectId)).all();
+export async function getSuspicion(db: Db, projectId: string, scopeNodeId: string | null): Promise<SuspicionAt[]> {
+  const allNodes = await db.select().from(nodes).where(eq(nodes.projectId, projectId));
   if (scopeNodeId !== null && !allNodes.some((n) => n.id === scopeNodeId)) throw new NotFoundError('Structure node not found.');
-  const allCards = db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).all();
-  const rows = db.select({ s: suspicion }).from(suspicion).innerJoin(cards, eq(suspicion.cardId, cards.id)).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).all().map((r) => r.s);
+  const allCards = await db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false)));
+  const rows = (await db.select({ s: suspicion }).from(suspicion).innerJoin(cards, eq(suspicion.cardId, cards.id)).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false)))).map((r) => r.s);
   return suspicionAt(allNodes, allCards, rows, scopeNodeId);
 }
 
 /** Set how suspicious a card is as of a chapter or scene. Replaces any level already set there. */
-export function setSuspicion(db: Db, input: { cardId: string; nodeId: string; level: SuspicionLevel; note?: string | null }): SuspicionRow {
+export async function setSuspicion(db: Db, input: { cardId: string; nodeId: string; level: SuspicionLevel; note?: string | null }): Promise<SuspicionRow> {
   assertOneOf(input.level, SUSPICION_LEVELS, 'level');
-  const card = db.select().from(cards).where(eq(cards.id, input.cardId)).get();
+  const card = (await db.select().from(cards).where(eq(cards.id, input.cardId)))[0];
   if (!card) throw new NotFoundError('Card not found.');
-  const node = db.select().from(nodes).where(eq(nodes.id, input.nodeId)).get();
+  const node = (await db.select().from(nodes).where(eq(nodes.id, input.nodeId)))[0];
   if (!node) throw new NotFoundError('Structure node not found.');
   if (node.projectId !== card.projectId) throw new ValidationError('That structure node belongs to a different project.');
   if (node.kind === 'act') throw new ValidationError('Suspicion is set at a chapter or scene, not an act.');
   const note = input.note?.trim() || null;
-  return db.transaction((tx) => {
-    const existing = tx.select().from(suspicion).where(and(eq(suspicion.cardId, input.cardId), eq(suspicion.nodeId, input.nodeId))).get();
-    const row = existing
-      ? tx.update(suspicion).set({ level: input.level, note }).where(and(eq(suspicion.cardId, input.cardId), eq(suspicion.nodeId, input.nodeId))).returning().get()
-      : tx.insert(suspicion).values({ cardId: input.cardId, nodeId: input.nodeId, level: input.level, note }).returning().get();
-    logChange(tx, { projectId: card.projectId, entityType: 'suspicion', entityId: card.id, change: { op: 'set', nodeId: input.nodeId, level: input.level, was: existing?.level ?? null } });
-    return row;
-  });
+  return await db.transaction(async (tx) => {
+      const existing = (await tx.select().from(suspicion).where(and(eq(suspicion.cardId, input.cardId), eq(suspicion.nodeId, input.nodeId))))[0];
+      const row = existing
+        ? (await tx.update(suspicion).set({ level: input.level, note }).where(and(eq(suspicion.cardId, input.cardId), eq(suspicion.nodeId, input.nodeId))).returning())[0]!
+        : (await tx.insert(suspicion).values({ cardId: input.cardId, nodeId: input.nodeId, level: input.level, note }).returning())[0]!;
+      await logChange(tx, { projectId: card.projectId, entityType: 'suspicion', entityId: card.id, change: { op: 'set', nodeId: input.nodeId, level: input.level, was: existing?.level ?? null } });
+      return row;
+    });
 }
 
-export function clearSuspicion(db: Db, input: { cardId: string; nodeId: string }): void {
-  const card = db.select().from(cards).where(eq(cards.id, input.cardId)).get();
+export async function clearSuspicion(db: Db, input: { cardId: string; nodeId: string }): Promise<void> {
+  const card = (await db.select().from(cards).where(eq(cards.id, input.cardId)))[0];
   if (!card) throw new NotFoundError('Card not found.');
-  db.transaction((tx) => {
-    tx.delete(suspicion).where(and(eq(suspicion.cardId, input.cardId), eq(suspicion.nodeId, input.nodeId))).run();
-    logChange(tx, { projectId: card.projectId, entityType: 'suspicion', entityId: card.id, change: { op: 'clear', nodeId: input.nodeId } });
-  });
+  await db.transaction(async (tx) => {
+        await tx.delete(suspicion).where(and(eq(suspicion.cardId, input.cardId), eq(suspicion.nodeId, input.nodeId)));
+        await logChange(tx, { projectId: card.projectId, entityType: 'suspicion', entityId: card.id, change: { op: 'clear', nodeId: input.nodeId } });
+      });
 }

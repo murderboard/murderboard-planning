@@ -1,40 +1,19 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1795107479913,
-      "tag": "0000_init",
+      "version": "7",
+      "when": 1796403233142,
+      "tag": "0000_baseline",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "6",
-      "when": 1795122122258,
-      "tag": "0001_messy_domino",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1795124128771,
-      "tag": "0002_exotic_hellcat",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1795129536399,
-      "tag": "0003_aspiring_iron_monger",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1795130119695,
-      "tag": "0004_messy_energizer",
+      "version": "7",
+      "when": 1796420789861,
+      "tag": "0001_enable_rls",
       "breakpoints": true
     }
   ]

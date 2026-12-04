@@ -119,6 +119,13 @@ export function ExportView({ data }: { data: PlannerData }) {
             <span className="muted small"> · also saved as board/index.html in the output folder, a single file you can host anywhere.</span>
           </p>
         )}
+        {latest.length > 0 && (
+          <p>
+            <a className="btn btn-secondary" href={`/api/projects/${projectId}/boards.zip`} download>
+              Download boards zip
+            </a>
+          </p>
+        )}
         <div className="published-boards">
           {latest.map((s) => (
             <figure key={s.id}>
@@ -137,9 +144,14 @@ export function ExportView({ data }: { data: PlannerData }) {
         <p className="muted small">
           Generated from the plan; regenerate any time. Files go to <code>{files?.outputDir ?? 'no folder configured'}</code>. Only files this tool made are ever replaced or removed.
         </p>
-        <button type="button" onClick={() => void write()} disabled={!files?.outputDir}>
-          Write files
-        </button>
+        <p>
+          <a className="btn btn-secondary" href={`/api/projects/${projectId}/export.zip`} download>
+            Download zip
+          </a>{' '}
+          <button type="button" onClick={() => void write()} disabled={!files?.outputDir}>
+            Write files
+          </button>
+        </p>
         <ul className="muted small">
           {files?.files.map((f) => (
             <li key={f.path}>{f.path}</li>

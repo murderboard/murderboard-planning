@@ -62,33 +62,31 @@ interface Event {
   display: 'remove' | 'resolved' | null;
 }
 
-export function getBoard(db: Db, projectId: string, scopeNodeId: string | null): BoardData {
-  const tree = getProjectTree(db, projectId);
+export async function getBoard(db: Db, projectId: string, scopeNodeId: string | null): Promise<BoardData> {
+  const tree = await getProjectTree(db, projectId);
   if (!tree) throw new NotFoundError('Project not found.');
 
-  const allNodes = db.select().from(nodes).where(eq(nodes.projectId, projectId)).all();
+  const allNodes = await db.select().from(nodes).where(eq(nodes.projectId, projectId));
   const scope = validateScope(allNodes, scopeNodeId);
   const spans = computeSpans(allNodes);
   const scopeSpan = scope ? spans.get(scope.id) : undefined;
 
-  const allCards = db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(cards.id)).all();
-  const cardBeats: Beat[] = db
-    .select({ beat: beats })
-    .from(beats)
-    .innerJoin(nodes, eq(beats.nodeId, nodes.id))
-    .where(and(eq(nodes.projectId, projectId), eq(beats.targetType, 'card')))
-    .all()
+  const allCards = await db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(cards.id));
+  const cardBeats: Beat[] = (await db
+      .select({ beat: beats })
+      .from(beats)
+      .innerJoin(nodes, eq(beats.nodeId, nodes.id))
+      .where(and(eq(nodes.projectId, projectId), eq(beats.targetType, 'card'))))
     .map((r) => r.beat)
     .filter((b) => READER_SEES.has(b.audience));
-  const allConnections = db.select().from(connections).where(eq(connections.projectId, projectId)).orderBy(asc(connections.id)).all();
-  const connBeats: ConnectionBeat[] = db
-    .select({ cb: connectionBeats })
-    .from(connectionBeats)
-    .innerJoin(connections, eq(connectionBeats.connectionId, connections.id))
-    .where(eq(connections.projectId, projectId))
-    .all()
+  const allConnections = await db.select().from(connections).where(eq(connections.projectId, projectId)).orderBy(asc(connections.id));
+  const connBeats: ConnectionBeat[] = (await db
+      .select({ cb: connectionBeats })
+      .from(connectionBeats)
+      .innerJoin(connections, eq(connectionBeats.connectionId, connections.id))
+      .where(eq(connections.projectId, projectId)))
     .map((r) => r.cb);
-  const layoutRows = db.select().from(layouts).where(eq(layouts.projectId, projectId)).all();
+  const layoutRows = await db.select().from(layouts).where(eq(layouts.projectId, projectId));
 
   /** Beats that have already happened by the end of the scope. In the overview, everything has. */
   const applicable = (nodeId: string): boolean => {
@@ -219,12 +217,12 @@ export interface SetPositionInput {
   y: number;
 }
 
-function checkTarget(db: Db, projectId: string, scopeNodeId: string | null, cardId: string) {
-  const card = db.select().from(cards).where(eq(cards.id, cardId)).get();
+async function checkTarget(db: Db, projectId: string, scopeNodeId: string | null, cardId: string) {
+  const card = (await db.select().from(cards).where(eq(cards.id, cardId)))[0];
   if (!card) throw new NotFoundError('Card not found.');
   if (card.projectId !== projectId) throw new ValidationError('That card belongs to a different project.');
   if (scopeNodeId !== null) {
-    const node = db.select().from(nodes).where(eq(nodes.id, scopeNodeId)).get();
+    const node = (await db.select().from(nodes).where(eq(nodes.id, scopeNodeId)))[0];
     if (!node) throw new NotFoundError('Structure node not found.');
     if (node.projectId !== projectId) throw new ValidationError('That structure node belongs to a different project.');
     if (node.kind === 'act') throw new ValidationError('A board layout belongs to a chapter or scene, not an act.');
@@ -234,21 +232,21 @@ function checkTarget(db: Db, projectId: string, scopeNodeId: string | null, card
 const scopeMatch = (scopeNodeId: string | null) => (scopeNodeId === null ? isNull(layouts.scopeNodeId) : eq(layouts.scopeNodeId, scopeNodeId));
 
 /** Pin a card at a position for one scope. Later chapters that inherit from here follow it. */
-export function setCardPosition(db: Db, input: SetPositionInput): void {
+export async function setCardPosition(db: Db, input: SetPositionInput): Promise<void> {
   if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) throw new ValidationError('"x" and "y" must be numbers.');
-  checkTarget(db, input.projectId, input.scopeNodeId, input.cardId);
-  db.transaction((tx) => {
-    const existing = tx.select().from(layouts).where(and(scopeMatch(input.scopeNodeId), eq(layouts.cardId, input.cardId))).get();
-    if (existing) {
-      tx.update(layouts).set({ x: input.x, y: input.y }).where(eq(layouts.id, existing.id)).run();
-    } else {
-      tx.insert(layouts).values({ id: newId(), projectId: input.projectId, scopeNodeId: input.scopeNodeId, cardId: input.cardId, x: input.x, y: input.y }).run();
-    }
-  });
+  await checkTarget(db, input.projectId, input.scopeNodeId, input.cardId);
+  await db.transaction(async (tx) => {
+        const existing = (await tx.select().from(layouts).where(and(scopeMatch(input.scopeNodeId), eq(layouts.cardId, input.cardId))))[0];
+        if (existing) {
+          await tx.update(layouts).set({ x: input.x, y: input.y }).where(eq(layouts.id, existing.id));
+        } else {
+          await tx.insert(layouts).values({ id: newId(), projectId: input.projectId, scopeNodeId: input.scopeNodeId, cardId: input.cardId, x: input.x, y: input.y });
+        }
+      });
 }
 
 /** Remove a card's pin for one scope so it goes back to inheriting. */
-export function clearCardPosition(db: Db, input: { projectId: string; scopeNodeId: string | null; cardId: string }): void {
-  checkTarget(db, input.projectId, input.scopeNodeId, input.cardId);
-  db.delete(layouts).where(and(scopeMatch(input.scopeNodeId), eq(layouts.cardId, input.cardId))).run();
+export async function clearCardPosition(db: Db, input: { projectId: string; scopeNodeId: string | null; cardId: string }): Promise<void> {
+  await checkTarget(db, input.projectId, input.scopeNodeId, input.cardId);
+  await db.delete(layouts).where(and(scopeMatch(input.scopeNodeId), eq(layouts.cardId, input.cardId)));
 }

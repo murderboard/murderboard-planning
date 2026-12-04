@@ -1,17 +1,33 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CardDetail, CardType, CanonStatus, FactTag, TimelineBeat } from '@murderboard/core';
 import { withConfirm } from './actions';
 import { api } from './api';
 import { Placement, type NodeOption, type PlacementHandlers } from './Placement';
 import { Sheet } from './Sheet';
+import { ChevronDown, Maximize, TriangleAlert } from './icons';
 import { SECTION_TITLES, CANON_STATUSES, CARD_TYPES, FACT_TAGS, kindChipLabel, SUSPICION_LABEL, SUSPICION_LEVELS } from './constants';
 
-
-
 /** The card drawer: everything about one card, including the private parts. Opens over any view. */
-export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId: string; onClose: () => void; onChanged: () => Promise<void>; nodes?: NodeOption[] }) {
+export function CardDrawer({
+  cardId,
+  initialFactId = null,
+  onClose,
+  onChanged,
+  onOpenCard,
+  nodes = [],
+}: {
+  cardId: string;
+  /** Opens with this fact expanded and scrolled into view (from a fact on the plan). */
+  initialFactId?: string | null;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  /** Switch the drawer to another card, e.g. the one a fact was just turned into. */
+  onOpenCard?: (id: string) => void;
+  nodes?: NodeOption[];
+}) {
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openFact, setOpenFact] = useState<string | null>(initialFactId);
 
   const load = useCallback(async () => {
     try {
@@ -46,7 +62,7 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
   };
 
   return (
-    <Sheet label="Card drawer" kicker={detail?.card.type} title={detail?.card.name ?? 'Card'} titleLevel={2} closeLabel="Close card drawer" onClose={onClose}>
+    <Sheet label="Card drawer" kicker={detail?.card.type} title={detail?.card.name ?? 'Card'} titleLevel={2} closeLabel="Close card drawer" wide onClose={onClose}>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -54,33 +70,66 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
       )}
       {detail && (
         <>
-
-          <CardForm key={JSON.stringify(detail.card)} detail={detail} onSave={(patch) => void act(() => api.updateCard(cardId, patch))} />
-
-          <section aria-label="Facts">
-            <h3>Facts</h3>
-            <p className="muted small">Specific things the story reveals, withholds or twists. Put general background in the reference notes above.</p>
-            {detail.facts.length === 0 && <p className="muted">No facts yet.</p>}
-            {detail.facts.map(({ fact, beats }) => (
-              <div key={fact.id} className="fact-box">
-                <FactForm
-                  key={JSON.stringify(fact)}
-                  fact={fact}
-                  onSave={(patch) => void act(() => api.updateFact(fact.id, patch))}
-                  onDelete={() => window.confirm('Delete this fact and its beats?') && void act(() => withConfirm((c) => api.deleteFact(fact.id, c)))}
-                />
-                {!detail.card.hidden && <Placement label={`Placement of fact "${fact.surfaceText}"`} targetType="fact" targetId={fact.id} beats={beats} nodes={nodes} kinds={FACT_KINDS} handlers={handlers} />}
+          {detail.attention.length > 0 && (
+            <section aria-label="Card warnings" className="drawer-alert">
+              <TriangleAlert />
+              <div>
+                <strong>Needs attention</strong>
+                <ul>
+                  {detail.attention.map((a) => (
+                    <li key={a.id}>{a.message}</li>
+                  ))}
+                </ul>
               </div>
-            ))}
-            <AddFact onAdd={(surfaceText) => void act(() => api.addFact(cardId, { surfaceText }))} />
-          </section>
+            </section>
+          )}
+
+          <DrawerSection id="details" index={0} title="Details" hint="Name, type, canon and private notes">
+            <CardForm key={JSON.stringify(detail.card)} detail={detail} onSave={(patch) => void act(() => api.updateCard(cardId, patch))} />
+          </DrawerSection>
+
+          <DrawerSection id="facts" index={1} title="Facts" count={detail.facts.length} hint="Specific things the story reveals, withholds or twists. General background goes in reference notes.">
+            {detail.facts.length === 0 && <p className="muted">No facts yet. Add the first one below.</p>}
+            <div className="fact-list">
+              {detail.facts.map(({ fact, beats }, i) => (
+                <FactItem key={fact.id} index={i} fact={fact} reveal={fact.id === initialFactId} beats={beats.length} open={openFact === fact.id} onToggle={() => setOpenFact(openFact === fact.id ? null : fact.id)}>
+                  <FactForm
+                    key={JSON.stringify(fact)}
+                    fact={fact}
+                    onSave={(patch) => void act(() => api.updateFact(fact.id, patch))}
+                    onDelete={() => window.confirm('Delete this fact and its beats?') && void act(() => withConfirm((c) => api.deleteFact(fact.id, c)))}
+                    onPromote={() => {
+                      if (!window.confirm(`Make this its own card?\n\nThe fact moves, with its placements, to a new finding card linked to ${detail.card.name}.`)) return;
+                      let created: string | undefined;
+                      // Switch only after the views reload, so the new card exists when the drawer opens on it.
+                      void act(async () => {
+                        created = (await withConfirm((c) => api.promoteFact(fact.id, c)))?.card.id;
+                      }).then(() => created && onOpenCard?.(created));
+                    }}
+                  />
+                  {!detail.card.hidden && (
+                    <div className="fact-placement">
+                      <h4>Where this fact lands</h4>
+                      <Placement label={`Placement of fact "${fact.surfaceText}"`} targetType="fact" targetId={fact.id} beats={beats} nodes={nodes} kinds={FACT_KINDS} handlers={handlers} />
+                    </div>
+                  )}
+                </FactItem>
+              ))}
+            </div>
+            <AddFact
+              onAdd={(surfaceText) =>
+                void act(async () => {
+                  const { fact } = await api.addFact(cardId, { surfaceText });
+                  setOpenFact(fact.id);
+                })
+              }
+            />
+          </DrawerSection>
 
           {!detail.card.hidden && (
-            <section aria-label="Card timeline">
-              <h3>Where this card appears</h3>
-              <p className="muted small">Pick the act, chapter or scene. An act means "somewhere in this act".</p>
+            <DrawerSection id="timeline" index={2} label="Card timeline" title="Where this card appears" count={detail.beats.length} hint='Pick the act, chapter or scene. An act means "somewhere in this act".'>
               <Placement label="Card placement" targetType="card" targetId={cardId} beats={detail.beats} nodes={nodes} kinds={CARD_KINDS} handlers={handlers} />
-            </section>
+            </DrawerSection>
           )}
 
           {detail.card.type === 'suspect' && !detail.card.hidden && (
@@ -92,8 +141,7 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
             />
           )}
 
-          <section aria-label="Connections">
-            <h3>Connections</h3>
+          <DrawerSection id="connections" index={4} title="Connections" count={detail.connections.length} hint="Links to other cards. Draw new ones on the board.">
             {detail.connections.length === 0 ? (
               <p className="muted">None yet. Draw one on the board.</p>
             ) : (
@@ -106,45 +154,36 @@ export function CardDrawer({ cardId, onClose, onChanged, nodes = [] }: { cardId:
                 ))}
               </ul>
             )}
-          </section>
+          </DrawerSection>
 
           <SectionsEditor key={JSON.stringify(detail.card.sections)} sections={detail.card.sections} onSave={(sections) => void act(() => api.updateCard(cardId, { sections }))} />
 
-          {detail.attention.length > 0 && (
-            <section aria-label="Card warnings">
-              <h3>Needs attention</h3>
-              <ul>
-                {detail.attention.map((a) => (
-                  <li key={a.id}>{a.message}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section aria-label="Visibility" className="visibility">
-            {detail.card.hidden ? (
-              <>
-                <p className="muted small">Hidden: kept for reference, but not in this story. It is off the planner, board and published boards.</p>
-                <button type="button" className="btn btn-secondary" onClick={() => void act(() => api.updateCard(cardId, { hidden: false }))}>
-                  Bring back into the story
+          <footer className="drawer-footer" style={{ '--i': 6 } as CSSProperties}>
+            <section aria-label="Visibility" className="visibility">
+              {detail.card.hidden ? (
+                <>
+                  <p className="muted small">Hidden: kept for reference, but not in this story. It is off the planner, board and published boards.</p>
+                  <button type="button" className="btn btn-secondary" onClick={() => void act(() => api.updateCard(cardId, { hidden: false }))}>
+                    Bring back into the story
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-secondary" aria-label="Hide card from this story" onClick={() => void act(() => withConfirm((c) => api.updateCard(cardId, { hidden: true }, c)))}>
+                  Hide from this story
                 </button>
-              </>
-            ) : (
-              <button type="button" className="btn btn-secondary" aria-label="Hide card from this story" onClick={() => void act(() => withConfirm((c) => api.updateCard(cardId, { hidden: true }, c)))}>
-                Hide from this story
-              </button>
-            )}
-          </section>
-          <button
-            type="button"
-            className="btn btn-secondary btn-danger"
-            onClick={() => {
-              if (!window.confirm(`Delete ${detail.card.name}, its facts and its beats?`)) return;
-              void act(() => withConfirm((c) => api.deleteCard(cardId, c))).then(onClose);
-            }}
-          >
-            Delete card
-          </button>
+              )}
+            </section>
+            <button
+              type="button"
+              className="btn btn-secondary btn-danger"
+              onClick={() => {
+                if (!window.confirm(`Delete ${detail.card.name}, its facts and its beats?`)) return;
+                void act(() => withConfirm((c) => api.deleteCard(cardId, c))).then(onClose);
+              }}
+            >
+              Delete card
+            </button>
+          </footer>
         </>
       )}
     </Sheet>
@@ -180,7 +219,7 @@ function CardForm({ detail, onSave }: { detail: CardDetail; onSave: (patch: { na
   const [culprit, setCulprit] = useState(c.culprit);
   return (
     <form
-      className="drawer-form"
+      className="drawer-form card-form"
       aria-label="Card details"
       onSubmit={(e) => {
         e.preventDefault();
@@ -233,10 +272,12 @@ function FactForm({
   fact,
   onSave,
   onDelete,
+  onPromote,
 }: {
   fact: CardDetail['facts'][number]['fact'];
   onSave: (patch: { surfaceText: string; trueText: string | null; tag: FactTag }) => void;
   onDelete: () => void;
+  onPromote: () => void;
 }) {
   const [surface, setSurface] = useState(fact.surfaceText);
   const [truth, setTruth] = useState(fact.trueText ?? '');
@@ -268,9 +309,15 @@ function FactForm({
         ))}
       </fieldset>
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={!surface.trim()}>
-          Save fact
-        </button>
+        <span className="actions-group">
+          <button type="submit" className="btn btn-primary" disabled={!surface.trim()}>
+            Save fact
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onPromote} title="For a finding big enough to sit on the board">
+            <Maximize size={16} />
+            Make this its own card
+          </button>
+        </span>
         <button type="button" className="btn btn-secondary btn-danger" onClick={onDelete}>
           Delete fact
         </button>
@@ -314,9 +361,7 @@ function SuspicionSection({
   const [level, setLevel] = useState<(typeof SUSPICION_LEVELS)[number]>('suspected');
   const [note, setNote] = useState('');
   return (
-    <section aria-label="Suspicion">
-      <h3>Suspicion</h3>
-      <p className="muted small">Starts unsuspected. Each change carries forward until the next one.</p>
+    <DrawerSection id="suspicion" index={3} title="Suspicion" count={detail.suspicion.length} hint="Starts unsuspected. Each change carries forward until the next one.">
       {detail.suspicion.length === 0 && <p className="muted small">No changes set.</p>}
       <ul>
         {detail.suspicion.map((s) => (
@@ -357,7 +402,7 @@ function SuspicionSection({
           <button type="submit" className="btn btn-secondary">Set</button>
         </form>
       )}
-    </section>
+    </DrawerSection>
   );
 }
 
@@ -366,9 +411,7 @@ function SectionsEditor({ sections, onSave }: { sections: { title: string; body:
   const dirty = JSON.stringify(rows) !== JSON.stringify(sections);
   const set = (i: number, p: Partial<{ title: string; body: string }>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
-    <section aria-label="Reference notes">
-      <h3>Reference notes</h3>
-      <p className="muted small">Background, family history, appearance and other write-ups for you. They go in the bible and never reach readers.</p>
+    <DrawerSection id="notes" index={5} title="Reference notes" count={sections.length} hint="Background, family history, appearance and other write-ups. They go in the bible and never reach readers.">
       <datalist id="section-titles">
         {SECTION_TITLES.map((t) => (
           <option key={t} value={t} />
@@ -396,6 +439,93 @@ function SectionsEditor({ sections, onSave }: { sections: { title: string; body:
           Save notes
         </button>
       </div>
+    </DrawerSection>
+  );
+}
+
+const OPEN_KEY = 'murderboard.drawerSections';
+
+/** Which drawer sections are open, remembered across cards. Falls back to open when storage is unavailable. */
+function readOpen(id: string): boolean {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, boolean>;
+    return saved[id] ?? true;
+  } catch {
+    return true;
+  }
+}
+
+function writeOpen(id: string, open: boolean) {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, boolean>;
+    window.localStorage.setItem(OPEN_KEY, JSON.stringify({ ...saved, [id]: open }));
+  } catch {
+    /* storage blocked: the section still toggles, it just won't be remembered */
+  }
+}
+
+/** A collapsible drawer section with a bold header. Collapsed bodies stay mounted (hidden) so unsaved edits survive. */
+function DrawerSection({ id, index, title, label, hint, count, children }: { id: string; index: number; title: string; label?: string; hint?: string; count?: number; children: ReactNode }) {
+  const [open, setOpen] = useState(() => readOpen(id));
+  const bodyId = useId();
+  return (
+    <section aria-label={label ?? title} className="dsec" data-open={open} style={{ '--i': index } as CSSProperties}>
+      <h3 className="dsec-heading">
+        <button
+          type="button"
+          className="dsec-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => {
+            setOpen(!open);
+            writeOpen(id, !open);
+          }}
+        >
+          <span className="dsec-title">
+            {title}
+            {count !== undefined && <span className="dsec-count">{count}</span>}
+          </span>
+          {hint && <span className="dsec-hint">{hint}</span>}
+          <span className="dsec-chevron">
+            <ChevronDown />
+          </span>
+        </button>
+      </h3>
+      <div id={bodyId} className="dsec-body" hidden={!open}>
+        {children}
+      </div>
     </section>
+  );
+}
+
+/** One fact as an accordion row: a summary line when closed, the full form and placement when open. */
+function FactItem({ index, fact, beats, open, reveal = false, onToggle, children }: { index: number; reveal?: boolean; fact: CardDetail['facts'][number]['fact']; beats: number; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const bodyId = useId();
+  /** Scroll the fact we were opened for into view, once, after the drawer's entrance settles. */
+  const revealRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el || !reveal) return;
+      window.setTimeout(() => el.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 350);
+    },
+    [reveal],
+  );
+  return (
+    <div className="fact-item" data-open={open} ref={revealRef}>
+      <button type="button" className="fact-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+        <span className="fact-num">{index + 1}</span>
+        <span className="fact-summary">{fact.surfaceText}</span>
+        <span className="fact-badges">
+          {fact.trueText && <span className="fact-badge fact-badge-twist">twist</span>}
+          {fact.tag !== 'true' && <span className="fact-badge">{fact.tag.replace('_', ' ')}</span>}
+          <span className="fact-beats">{beats === 0 ? 'unplaced' : `${beats} beat${beats === 1 ? '' : 's'}`}</span>
+        </span>
+        <span className="dsec-chevron">
+          <ChevronDown />
+        </span>
+      </button>
+      <div id={bodyId} className="fact-body" hidden={!open}>
+        {children}
+      </div>
+    </div>
   );
 }
