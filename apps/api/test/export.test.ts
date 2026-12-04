@@ -8,8 +8,8 @@ import { createApp } from '../src/app';
 let opened: OpenedDb;
 let app: ReturnType<typeof createApp>;
 let out: string;
-beforeEach(() => {
-  opened = openDb(':memory:');
+beforeEach(async () => {
+  opened = await openDb(':memory:');
   out = mkdtempSync(join(tmpdir(), 'mb-api-'));
   app = createApp(opened.db, { outputDir: out });
 });

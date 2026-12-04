@@ -2,7 +2,7 @@
 
 `apps/mcp` is an [MCP](https://modelcontextprotocol.io) server. It lets Claude and other agents query the plan directly: the outline, cards, beats, what the reader knows at any point, chapter briefings, the timeline and continuity issues. It also lets them save a brainstorm into the plan as you talk: new cards with facts and notes, findings, connections, placements, structure and timeline events. See the README for the tool list.
 
-It uses the same SQLite file as the app, through `packages/core`, so it always sees the current plan and its changes show up in the app (switch back to the tab and it reloads). The web app doesn't need to be running.
+It uses the same database as the app, through `packages/core`, so it always sees the current plan and its changes show up in the app (switch back to the tab and it reloads). The web app doesn't need to be running.
 
 The server speaks MCP over **stdio**: the client launches it as a local process. That decides who can use it.
 
@@ -52,7 +52,7 @@ Why the config looks like this:
 
 - **Absolute paths everywhere.** Desktop apps don't start in this repo, so relative paths and a bare `npx tsx` won't resolve.
 - **`PATH` is set by hand.** Apps opened from the Dock don't load your shell profile, so `tsx` can't find `node` unless you tell it where node lives. `/opt/homebrew/bin` is Homebrew on Apple silicon. Run `dirname $(which node)` to get yours, for example an nvm folder.
-- **`MURDERBOARD_DB`** can go in `env` too, to point at a database other than `data/murderboard.db`.
+- **`MURDERBOARD_DB`** can go in `env` too, to point at a database folder other than `data/pglite` (or set `DATABASE_URL` for a Postgres server).
 
 ## Checking it works
 

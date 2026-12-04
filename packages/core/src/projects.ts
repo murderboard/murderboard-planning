@@ -27,7 +27,7 @@ export interface CreateProjectInput {
 }
 
 /** Create a project with its acts, all in one transaction. */
-export function createProject(db: Db, input: CreateProjectInput): ProjectTree {
+export async function createProject(db: Db, input: CreateProjectInput): Promise<ProjectTree> {
   const title = input.title.trim();
   if (!title) throw new Error('A project needs a title.');
 
@@ -37,41 +37,39 @@ export function createProject(db: Db, input: CreateProjectInput): ProjectTree {
 
   const projectId = newId();
 
-  db.transaction((tx) => {
-    tx.insert(projects).values({ id: projectId, title }).run();
-    tx.insert(nodes)
-      .values(
-        acts.map((actTitle, i) => ({
-          id: newId(),
-          projectId,
-          parentId: null,
-          kind: 'act' as const,
-          position: (i + 1) * POSITION_STEP,
-          title: actTitle,
-        })),
-      )
-      .run();
-  });
+  await db.transaction(async (tx) => {
+        await tx.insert(projects).values({ id: projectId, title });
+        await tx.insert(nodes)
+                .values(
+                  acts.map((actTitle, i) => ({
+                    id: newId(),
+                    projectId,
+                    parentId: null,
+                    kind: 'act' as const,
+                    position: (i + 1) * POSITION_STEP,
+                    title: actTitle,
+                  })),
+                );
+      });
 
-  const tree = getProjectTree(db, projectId);
+  const tree = await getProjectTree(db, projectId);
   if (!tree) throw new Error('Project was not found after creation.');
   return tree;
 }
 
-export function listProjects(db: Db): Project[] {
-  return db.select().from(projects).orderBy(asc(projects.createdAt), asc(projects.id)).all();
+export async function listProjects(db: Db): Promise<Project[]> {
+  return await db.select().from(projects).orderBy(asc(projects.createdAt), asc(projects.id));
 }
 
-export function getProjectTree(db: Db, projectId: string): ProjectTree | undefined {
-  const project = db.select().from(projects).where(eq(projects.id, projectId)).get();
+export async function getProjectTree(db: Db, projectId: string): Promise<ProjectTree | undefined> {
+  const project = (await db.select().from(projects).where(eq(projects.id, projectId)))[0];
   if (!project) return undefined;
 
-  const all = db
-    .select()
-    .from(nodes)
-    .where(eq(nodes.projectId, projectId))
-    .orderBy(asc(nodes.position), asc(nodes.id))
-    .all();
+  const all = await db
+      .select()
+      .from(nodes)
+      .where(eq(nodes.projectId, projectId))
+      .orderBy(asc(nodes.position), asc(nodes.id));
 
   const byId = new Map<string, NodeTree>(all.map((node) => [node.id, { node, children: [] }]));
   const structure: NodeTree[] = [];

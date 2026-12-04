@@ -54,10 +54,10 @@ interface Ctx {
   factById: Map<string, Fact>;
 }
 
-function load(db: Db, projectId: string): Ctx {
-  const planner = getPlanner(db, projectId);
+async function load(db: Db, projectId: string): Promise<Ctx> {
+  const planner = await getPlanner(db, projectId);
   const nodes = planner.columns.map((c) => c.node);
-  const suspicionRows = db.select({ s: suspicion }).from(suspicion).all().map((r) => r.s).filter((s) => planner.cards.some((c) => c.card.id === s.cardId));
+  const suspicionRows = (await db.select({ s: suspicion }).from(suspicion)).map((r) => r.s).filter((s) => planner.cards.some((c) => c.card.id === s.cardId));
   return {
     db,
     projectId,
@@ -121,8 +121,8 @@ function beatLine(ctx: Ctx, b: Beat, chapter: StructureNode): string[] {
   return lines;
 }
 
-export function buildBriefing(db: Db, projectId: string, chapterNodeId: string, ctxIn?: Ctx): string {
-  const ctx = ctxIn ?? load(db, projectId);
+export async function buildBriefing(db: Db, projectId: string, chapterNodeId: string, ctxIn?: Ctx): Promise<string> {
+  const ctx = ctxIn ?? await load(db, projectId);
   const chapters = chapterOrder(ctx);
   const index = chapters.findIndex((c) => c.id === chapterNodeId);
   const chapter = chapters[index];
@@ -148,9 +148,9 @@ export function buildBriefing(db: Db, projectId: string, chapterNodeId: string, 
   if (chapter.meta.length > 0) out.push('');
 
   out.push('## The reader knows going in', '');
-  out.push(...knownSection(previous ? getKnown(db, projectId, previous.id, 'reader') : null, ctx, 'The reader'));
+  out.push(...knownSection(previous ? await getKnown(db, projectId, previous.id, 'reader') : null, ctx, 'The reader'));
   out.push('## The protagonist knows going in', '');
-  out.push(...knownSection(previous ? getKnown(db, projectId, previous.id, 'protagonist') : null, ctx, 'The protagonist'));
+  out.push(...knownSection(previous ? await getKnown(db, projectId, previous.id, 'protagonist') : null, ctx, 'The protagonist'));
 
   out.push('## This chapter must', '');
   const here = ctx.planner.beats.filter((b) => view.isHere(b.nodeId)).sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind] || view.startOf(a.nodeId) - view.startOf(b.nodeId) || a.position - b.position);
@@ -163,8 +163,8 @@ export function buildBriefing(db: Db, projectId: string, chapterNodeId: string, 
     out.push('');
   }
 
-  const connBeats = ctx.db.select({ cb: connectionBeats }).from(connectionBeats).all().map((r) => r.cb).filter((cb) => cb.kind === 'introduce' && view.isHere(cb.nodeId));
-  const conns = ctx.db.select().from(connections).where(eq(connections.projectId, projectId)).all();
+  const connBeats = (await ctx.db.select({ cb: connectionBeats }).from(connectionBeats)).map((r) => r.cb).filter((cb) => cb.kind === 'introduce' && view.isHere(cb.nodeId));
+  const conns = await ctx.db.select().from(connections).where(eq(connections.projectId, projectId));
   const revealed = connBeats.map((cb) => conns.find((c) => c.id === cb.connectionId)).filter((c): c is NonNullable<typeof c> => !!c);
   if (revealed.length > 0) {
     out.push('## Connections revealed here', '');
@@ -203,7 +203,7 @@ export function buildBriefing(db: Db, projectId: string, chapterNodeId: string, 
 
   out.push('## Canon guardrails', '');
   const superseded = cards.filter((c) => c.canonStatus === 'superseded');
-  const known = getKnown(db, projectId, chapter.id, 'reader');
+  const known = await getKnown(db, projectId, chapter.id, 'reader');
   const inPlay = new Set([...known.cards.map((k) => k.card.id), ...here.map((b) => (b.targetType === 'card' ? b.targetId : ctx.factById.get(b.targetId)?.cardId)).filter((x): x is string => !!x)]);
   const guard: string[] = [];
   for (const c of superseded) guard.push(`- **Do not use ${c.name}.** It has been superseded.${c.privateNotes ? ` ${quote(c.privateNotes)}` : ''}`);
@@ -248,9 +248,9 @@ export function cardMarkdown(d: CardDetail): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
-function timelineMarkdown(ctx: Ctx): string {
+async function timelineMarkdown(ctx: Ctx): Promise<string> {
   const out = ['# Timeline', '', GENERATED, ''];
-  const entries = listTimeline(ctx.db, ctx.projectId);
+  const entries = await listTimeline(ctx.db, ctx.projectId);
   if (entries.length === 0) out.push('_No events yet._');
   for (const { event, cardIds } of entries) {
     out.push(`## ${event.whenLabel}`, '');
@@ -290,7 +290,7 @@ function answerKeyMarkdown(ctx: Ctx): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
-function projectJson(ctx: Ctx): string {
+async function projectJson(ctx: Ctx): Promise<string> {
   const { db, planner, projectId } = ctx;
   const data = {
     format: 'murderboard-project',
@@ -300,20 +300,20 @@ function projectJson(ctx: Ctx): string {
     cards: planner.cards.map((c) => c.card),
     facts: planner.cards.flatMap((c) => c.facts),
     beats: planner.beats,
-    connections: db.select().from(connections).where(eq(connections.projectId, projectId)).orderBy(asc(connections.id)).all(),
-    connectionBeats: db.select({ cb: connectionBeats }).from(connectionBeats).innerJoin(connections, eq(connectionBeats.connectionId, connections.id)).where(eq(connections.projectId, projectId)).all().map((r) => r.cb),
-    layouts: db.select().from(layouts).where(eq(layouts.projectId, projectId)).orderBy(asc(layouts.id)).all(),
+    connections: await db.select().from(connections).where(eq(connections.projectId, projectId)).orderBy(asc(connections.id)),
+    connectionBeats: (await db.select({ cb: connectionBeats }).from(connectionBeats).innerJoin(connections, eq(connectionBeats.connectionId, connections.id)).where(eq(connections.projectId, projectId))).map((r) => r.cb),
+    layouts: await db.select().from(layouts).where(eq(layouts.projectId, projectId)).orderBy(asc(layouts.id)),
     suspicion: ctx.suspicionRows,
-    timeline: listTimeline(db, projectId).map(({ event, cardIds }) => ({ ...event, cardIds })),
-    changelog: db.select().from(changelog).where(eq(changelog.projectId, projectId)).orderBy(asc(changelog.id)).all(),
+    timeline: (await listTimeline(db, projectId)).map(({ event, cardIds }) => ({ ...event, cardIds })),
+    changelog: await db.select().from(changelog).where(eq(changelog.projectId, projectId)).orderBy(asc(changelog.id)),
   };
   return JSON.stringify(data, null, 2) + '\n';
 }
 
 /** Every generated file for a project, ready to write. */
-export function buildExport(db: Db, projectId: string): ExportFile[] {
-  const ctx = load(db, projectId);
-  const files: ExportFile[] = [{ path: 'project.json', content: projectJson(ctx) }];
+export async function buildExport(db: Db, projectId: string): Promise<ExportFile[]> {
+  const ctx = await load(db, projectId);
+  const files: ExportFile[] = [{ path: 'project.json', content: await projectJson(ctx) }];
 
   const used = new Set<string>();
   // Hidden cards keep their reference page, marked, so background on people outside this story is still to hand.
@@ -322,12 +322,12 @@ export function buildExport(db: Db, projectId: string): ExportFile[] {
     let slug = slugify(card.name);
     for (let n = 2; used.has(`${folder}/${slug}`); n++) slug = `${slugify(card.name)}-${n}`;
     used.add(`${folder}/${slug}`);
-    files.push({ path: `bible/${folder}/${slug}.md`, content: cardMarkdown(getCardDetail(db, card.id)) });
+    files.push({ path: `bible/${folder}/${slug}.md`, content: cardMarkdown(await getCardDetail(db, card.id)) });
   }
-  chapterOrder(ctx).forEach((chapter, i) => {
-    files.push({ path: `bible/chapters/${chapterNumber(i)}-${slugify(chapter.title)}.md`, content: buildBriefing(db, projectId, chapter.id, ctx) });
-  });
-  files.push({ path: 'bible/timeline.md', content: timelineMarkdown(ctx) });
+  for (const [i, chapter] of chapterOrder(ctx).entries()) {
+    files.push({ path: `bible/chapters/${chapterNumber(i)}-${slugify(chapter.title)}.md`, content: await buildBriefing(db, projectId, chapter.id, ctx) });
+  }
+  files.push({ path: 'bible/timeline.md', content: await timelineMarkdown(ctx) });
   files.push({ path: 'bible/answer-key.md', content: answerKeyMarkdown(ctx) });
   return files;
 }

@@ -5,20 +5,17 @@ import { createProject } from '../src/projects';
 import { newId } from '../src/ids';
 
 let opened: OpenedDb;
-beforeEach(() => {
-  opened = openDb(':memory:');
+beforeEach(async () => {
+  opened = await openDb(':memory:');
 });
 afterEach(() => opened.close());
 
-const tableNames = () =>
-  opened.sqlite
-    .prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '\\_\\_%' escape '\\' order by name")
-    .all()
-    .map((r) => (r as { name: string }).name);
+const tableNames = async () =>
+  (await opened.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public' order by tablename")).map((r) => r.tablename);
 
 describe('migrations', () => {
-  it('create every table in the plan on a fresh database', () => {
-    expect(tableNames()).toEqual([
+  it('create every table in the plan on a fresh database', async () => {
+    expect(await tableNames()).toEqual([
       'beats',
       'cards',
       'changelog',
@@ -39,41 +36,36 @@ describe('migrations', () => {
     expect(() => openDb(':memory:')).not.toThrow();
   });
 
-  it('turn foreign keys on', () => {
-    const row = opened.sqlite.prepare('pragma foreign_keys').get() as { foreign_keys: number };
-    expect(row.foreign_keys).toBe(1);
-  });
 });
 
 describe('integrity', () => {
-  it('rejects a node that points at a missing project', () => {
-    expect(() =>
-      opened.db
-        .insert(nodes)
-        .values({ id: newId(), projectId: 'nope', kind: 'act', position: 1, title: 'Act 1' })
-        .run(),
-    ).toThrow(/FOREIGN KEY/i);
+  it('rejects a node that points at a missing project', async () => {
+    await expect(async () =>
+            await opened.db
+                      .insert(nodes)
+                      .values({ id: newId(), projectId: 'nope', kind: 'act', position: 1, title: 'Act 1' }),
+          ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/foreign key/i) } });
   });
 
-  it('deletes a project together with its structure', () => {
-    const { project } = createProject(opened.db, { title: 'Doomed' });
-    opened.db.delete(projects).where(eq(projects.id, project.id)).run();
-    const left = opened.db.select({ n: sql<number>`count(*)` }).from(nodes).get();
+  it('deletes a project together with its structure', async () => {
+    const { project } = await createProject(opened.db, { title: 'Doomed' });
+    await opened.db.delete(projects).where(eq(projects.id, project.id));
+    const left = (await opened.db.select({ n: sql<number>`count(*)` }).from(nodes))[0];
     expect(left?.n).toBe(0);
   });
 
-  it('allows one overview layout and one layout per chapter for a card', () => {
-    const { project, structure } = createProject(opened.db, { title: 'Layouts' });
+  it('allows one overview layout and one layout per chapter for a card', async () => {
+    const { project, structure } = await createProject(opened.db, { title: 'Layouts' });
     const act = structure[0]!.node;
     const cardId = newId();
-    opened.db.insert(cards).values({ id: cardId, projectId: project.id, type: 'victim', name: 'Victim' }).run();
+    await opened.db.insert(cards).values({ id: cardId, projectId: project.id, type: 'victim', name: 'Victim' });
 
-    const pin = (scopeNodeId: string | null) =>
-      opened.db.insert(layouts).values({ id: newId(), projectId: project.id, scopeNodeId, cardId, x: 1, y: 2 }).run();
+    const pin = async (scopeNodeId: string | null) =>
+      await opened.db.insert(layouts).values({ id: newId(), projectId: project.id, scopeNodeId, cardId, x: 1, y: 2 });
 
-    pin(null);
-    pin(act.id);
-    expect(() => pin(null)).toThrow(/UNIQUE/i);
-    expect(() => pin(act.id)).toThrow(/UNIQUE/i);
+    await pin(null);
+    await pin(act.id);
+    await expect(() => pin(null)).rejects.toMatchObject({ cause: { message: expect.stringMatching(/unique/i) } });
+    await expect(() => pin(act.id)).rejects.toMatchObject({ cause: { message: expect.stringMatching(/unique/i) } });
   });
 });

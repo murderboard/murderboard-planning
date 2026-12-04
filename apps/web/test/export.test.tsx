@@ -14,22 +14,23 @@ let ch: StructureNode[];
 let theoId: string;
 let out: string;
 
-beforeEach(() => {
-  opened = openDb(':memory:');
+beforeEach(async () => {
+  opened = await openDb(':memory:');
   out = mkdtempSync(join(tmpdir(), 'mb-web-'));
   const app = createApp(opened.db, { outputDir: out });
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-  const tree = createProject(opened.db, { title: 'Test mystery' });
+  const tree = await createProject(opened.db, { title: 'Test mystery' });
   const projectId = tree.project.id;
-  ch = [1, 2, 3].map((n) => addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: `Ch ${n}` }));
-  theoId = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' }).id;
-  createBeat(opened.db, { targetType: 'card', targetId: theoId, nodeId: ch[0]!.id, kind: 'introduce' });
+  ch = [];
+  for (const n of [1, 2, 3]) ch.push(await addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: `Ch ${n}` }));
+  theoId = (await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' })).id;
+  await createBeat(opened.db, { targetType: 'card', targetId: theoId, nodeId: ch[0]!.id, kind: 'introduce' });
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  opened.close();
+  await opened.close();
 });
 
 const openTab = async (name: string) => {

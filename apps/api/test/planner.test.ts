@@ -4,8 +4,8 @@ import { createApp } from '../src/app';
 
 let opened: OpenedDb;
 let app: ReturnType<typeof createApp>;
-beforeEach(() => {
-  opened = openDb(':memory:');
+beforeEach(async () => {
+  opened = await openDb(':memory:');
   app = createApp(opened.db);
 });
 afterEach(() => opened.close());

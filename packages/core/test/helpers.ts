@@ -6,19 +6,19 @@ export interface Fixture {
   acts: StructureNode[];
   /** Chapters 1-3 under Act 1, 4-6 under Act 2. */
   chapters: StructureNode[];
-  card(name?: string, type?: Card['type']): Card;
-  fact(cardId: string, surface?: string): Fact;
+  card(name?: string, type?: Card['type']): Promise<Card>;
+  fact(cardId: string, surface?: string): Promise<Fact>;
 }
 
-export function makeFixture(): Fixture {
-  const opened = openDb(':memory:');
-  const tree = createProject(opened.db, { title: 'Test mystery' });
+export async function makeFixture(): Promise<Fixture> {
+  const opened = await openDb(':memory:');
+  const tree = await createProject(opened.db, { title: 'Test mystery' });
   const projectId = tree.project.id;
   const acts = tree.structure.map((a) => a.node);
   const chapters: StructureNode[] = [];
   for (const [i, act] of acts.slice(0, 2).entries()) {
     for (let n = 1; n <= 3; n++) {
-      chapters.push(addNode(opened.db, { projectId, parentId: act.id, kind: 'chapter', title: `Ch ${i * 3 + n}` }));
+      chapters.push(await addNode(opened.db, { projectId, parentId: act.id, kind: 'chapter', title: `Ch ${i * 3 + n}` }));
     }
   }
   let cardCount = 0;

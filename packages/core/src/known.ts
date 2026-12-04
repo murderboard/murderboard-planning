@@ -127,22 +127,21 @@ export function makeScopeView(allNodes: StructureNode[], scopeNodeId: string | n
   };
 }
 
-export function getKnown(db: Db, projectId: string, scopeNodeId: string | null, audience: Audience): KnownData {
+export async function getKnown(db: Db, projectId: string, scopeNodeId: string | null, audience: Audience): Promise<KnownData> {
   if (audience !== 'reader' && audience !== 'protagonist') throw new ValidationError('"audience" must be "reader" or "protagonist".');
-  if (!getProjectTree(db, projectId)) throw new NotFoundError('Project not found.');
+  if (!await getProjectTree(db, projectId)) throw new NotFoundError('Project not found.');
 
-  const allNodes = db.select().from(nodes).where(eq(nodes.projectId, projectId)).all();
+  const allNodes = await db.select().from(nodes).where(eq(nodes.projectId, projectId));
   const view = makeScopeView(allNodes, scopeNodeId);
   const nodeTitle = (id: string) => allNodes.find((n) => n.id === id)?.title ?? '';
 
-  const allCards = db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(cards.id)).all();
-  const allFacts = db.select({ f: facts }).from(facts).innerJoin(cards, eq(facts.cardId, cards.id)).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(facts.position), asc(facts.id)).all().map((r) => r.f);
-  const heard: Beat[] = db
-    .select({ b: beats })
-    .from(beats)
-    .innerJoin(nodes, eq(beats.nodeId, nodes.id))
-    .where(eq(nodes.projectId, projectId))
-    .all()
+  const allCards = await db.select().from(cards).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(cards.id));
+  const allFacts = (await db.select({ f: facts }).from(facts).innerJoin(cards, eq(facts.cardId, cards.id)).where(and(eq(cards.projectId, projectId), eq(cards.hidden, false))).orderBy(asc(facts.position), asc(facts.id))).map((r) => r.f);
+  const heard: Beat[] = (await db
+      .select({ b: beats })
+      .from(beats)
+      .innerJoin(nodes, eq(beats.nodeId, nodes.id))
+      .where(eq(nodes.projectId, projectId)))
     .map((r) => r.b)
     .filter((b) => HEARS[audience].has(b.audience) && view.applicable(b.nodeId));
 
@@ -177,8 +176,8 @@ export function getKnown(db: Db, projectId: string, scopeNodeId: string | null, 
 
   const known = new Set(knownCards.map((k) => k.card.id));
   const nameOf = new Map(allCards.map((c) => [c.id, c.name]));
-  const allConns = db.select().from(connections).where(eq(connections.projectId, projectId)).orderBy(asc(connections.id)).all();
-  const connBeats: ConnectionBeat[] = db.select({ cb: connectionBeats }).from(connectionBeats).innerJoin(connections, eq(connectionBeats.connectionId, connections.id)).where(eq(connections.projectId, projectId)).all().map((r) => r.cb);
+  const allConns = await db.select().from(connections).where(eq(connections.projectId, projectId)).orderBy(asc(connections.id));
+  const connBeats: ConnectionBeat[] = (await db.select({ cb: connectionBeats }).from(connectionBeats).innerJoin(connections, eq(connectionBeats.connectionId, connections.id)).where(eq(connections.projectId, projectId))).map((r) => r.cb);
   const knownConns: KnownConnection[] = [];
   for (const conn of allConns) {
     if (!known.has(conn.fromCardId) || !known.has(conn.toCardId)) continue;

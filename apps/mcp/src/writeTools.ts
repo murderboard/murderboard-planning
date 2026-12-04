@@ -56,8 +56,10 @@ function checkFacts(list: FactInput[]): void {
   list.forEach((f, i) => requireText(f.surfaceText, `facts[${i}].surfaceText`));
 }
 
-function addFacts(db: Db, cardId: string, list: FactInput[]): Fact[] {
-  return list.map((f) => createFact(db, { cardId, surfaceText: f.surfaceText, trueText: f.trueText ?? null, tag: f.tag }));
+async function addFacts(db: Db, cardId: string, list: FactInput[]): Promise<Fact[]> {
+  const out: Fact[] = [];
+  for (const f of list) out.push(await createFact(db, { cardId, surfaceText: f.surfaceText, trueText: f.trueText ?? null, tag: f.tag }));
+  return out;
 }
 
 const factLines = (list: Fact[]) => list.map((f) => `- Fact: "${f.surfaceText}" [${f.id}]`);
@@ -82,10 +84,10 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ projectId, type, name, aliases, privateNotes, facts, notes, allowDuplicateName }) =>
-      safely(() => {
-        const pid = resolveProjectId(db, projectId);
+      safely(async () => {
+        const pid = await resolveProjectId(db, projectId);
         const wanted = requireText(name, 'name').toLowerCase();
-        const p = getPlanner(db, pid);
+        const p = await getPlanner(db, pid);
         const clash = [...p.cards.map((c) => c.card), ...p.hiddenCards].find((c) => [c.name, ...c.aliases].some((n) => n.trim().toLowerCase() === wanted));
         if (clash && !allowDuplicateName) {
           throw new ValidationError(`"${clash.name}" (${clash.type}) already exists [${clash.id}]. Add to it instead, or pass allowDuplicateName: true if this really is a different card.`);
@@ -93,11 +95,11 @@ export function registerWriteTools(server: McpServer, db: Db): void {
         checkFacts(facts ?? []);
         const sections = notes ? cleanSections(notes) : undefined;
 
-        const card = createCard(db, { projectId: pid, type, name });
+        const card = await createCard(db, { projectId: pid, type, name });
         if (aliases?.length || privateNotes?.trim() || sections?.length) {
-          updateCard(db, card.id, { aliases, privateNotes: privateNotes?.trim() || undefined, sections });
+          await updateCard(db, card.id, { aliases, privateNotes: privateNotes?.trim() || undefined, sections });
         }
-        const added = addFacts(db, card.id, facts ?? []);
+        const added = await addFacts(db, card.id, facts ?? []);
         return [`Created ${type} card "${card.name}" [${card.id}].`, ...factLines(added), ...(sections?.length ? [`- ${sections.length} note section${sections.length === 1 ? '' : 's'}`] : [])].join('\n');
       }),
   );
@@ -112,10 +114,10 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ cardId, facts }) =>
-      safely(() => {
-        const card = getCard(db, cardId);
+      safely(async () => {
+        const card = await getCard(db, cardId);
         checkFacts(facts);
-        const added = addFacts(db, card.id, facts);
+        const added = await addFacts(db, card.id, facts);
         return [`Added ${added.length} fact${added.length === 1 ? '' : 's'} to "${card.name}".`, ...factLines(added)].join('\n');
       }),
   );
@@ -129,8 +131,8 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: EDITS,
     },
     ({ factId, surfaceText, trueText, tag }) =>
-      safely(() => {
-        const f = updateFact(db, factId, { surfaceText, trueText, tag });
+      safely(async () => {
+        const f = await updateFact(db, factId, { surfaceText, trueText, tag });
         return `Updated fact [${f.id}]: "${f.surfaceText}"${f.trueText ? ` (really: "${f.trueText}")` : ''} [${f.tag}]`;
       }),
   );
@@ -152,8 +154,8 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: EDITS,
     },
     ({ cardId, ...patch }) =>
-      safely(() => {
-        const c = updateCard(db, cardId, patch);
+      safely(async () => {
+        const c = await updateCard(db, cardId, patch);
         return `Updated "${c.name}" (${c.type}) [${c.id}].`;
       }),
   );
@@ -168,15 +170,15 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ cardId, title, body }) =>
-      safely(() => {
-        const card = getCard(db, cardId);
+      safely(async () => {
+        const card = await getCard(db, cardId);
         const [note] = cleanSections([{ title, body }]);
         if (!note) throw new ValidationError('"body" is required.');
         const sections = [...card.sections];
         const i = sections.findIndex((s) => s.title.toLowerCase() === note.title.toLowerCase());
         if (i >= 0) sections[i] = { title: sections[i]!.title, body: `${sections[i]!.body}\n\n${note.body}` };
         else sections.push(note);
-        updateCard(db, card.id, { sections: cleanSections(sections) });
+        await updateCard(db, card.id, { sections: cleanSections(sections) });
         return `${i >= 0 ? 'Added to' : 'Created'} the "${i >= 0 ? sections[i]!.title : note.title}" section on "${card.name}".`;
       }),
   );
@@ -195,9 +197,9 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ factId, name, type }) =>
-      safely(() => {
-        const from = getCard(db, getFact(db, factId).cardId);
-        const { card } = promoteFact(db, factId, { name, type });
+      safely(async () => {
+        const from = await getCard(db, (await getFact(db, factId)).cardId);
+        const { card } = await promoteFact(db, factId, { name, type });
         return `Made "${card.name}" (${card.type}) [${card.id}] from a fact on "${from.name}", linked back to it.`;
       }),
   );
@@ -220,10 +222,10 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ projectId, fromCardId, toCardId, type, label, readerShouldInfer, revealNodeId }) =>
-      safely(() => {
-        const pid = projectId ?? getCard(db, fromCardId).projectId;
-        const c = createConnection(db, { projectId: pid, fromCardId, toCardId, type, label, readerShouldInfer, revealNodeId });
-        return `Connected "${getCard(db, fromCardId).name}" → "${getCard(db, toCardId).name}" (${c.type}${c.label ? `: ${c.label}` : ''}) [${c.id}]${revealNodeId ? '' : ', hidden for now'}.`;
+      safely(async () => {
+        const pid = projectId ?? (await getCard(db, fromCardId)).projectId;
+        const c = await createConnection(db, { projectId: pid, fromCardId, toCardId, type, label, readerShouldInfer, revealNodeId });
+        return `Connected "${(await getCard(db, fromCardId)).name}" → "${(await getCard(db, toCardId)).name}" (${c.type}${c.label ? `: ${c.label}` : ''}) [${c.id}]${revealNodeId ? '' : ', hidden for now'}.`;
       }),
   );
 
@@ -245,9 +247,9 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     (input) =>
-      safely(() => {
-        const b = createBeat(db, input);
-        const name = input.targetType === 'card' ? getCard(db, input.targetId).name : `"${getFact(db, input.targetId).surfaceText}"`;
+      safely(async () => {
+        const b = await createBeat(db, input);
+        const name = input.targetType === 'card' ? (await getCard(db, input.targetId)).name : `"${(await getFact(db, input.targetId)).surfaceText}"`;
         return `Placed ${b.kind} ${name} for the ${b.audience} [beat ${b.id}].`;
       }),
   );
@@ -267,9 +269,9 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ projectId, kind, title, parentId, summary }) =>
-      safely(() => {
-        const node = addNode(db, { projectId: resolveProjectId(db, projectId), parentId: parentId ?? null, kind, title });
-        if (summary?.trim()) updateNode(db, node.id, { summary });
+      safely(async () => {
+        const node = await addNode(db, { projectId: await resolveProjectId(db, projectId), parentId: parentId ?? null, kind, title });
+        if (summary?.trim()) await updateNode(db, node.id, { summary });
         return `Added ${kind} "${node.title}" [${node.id}].`;
       }),
   );
@@ -289,8 +291,8 @@ export function registerWriteTools(server: McpServer, db: Db): void {
       annotations: ADDS,
     },
     ({ projectId, ...input }) =>
-      safely(() => {
-        const { event } = createTimelineEvent(db, resolveProjectId(db, projectId), input);
+      safely(async () => {
+        const { event } = await createTimelineEvent(db, await resolveProjectId(db, projectId), input);
         return `Added "${event.whenLabel}" to the timeline [${event.id}].`;
       }),
   );

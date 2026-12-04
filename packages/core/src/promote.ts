@@ -46,15 +46,15 @@ function storyOrder(trees: NodeTree[]): string[] {
  * came from, revealed at that same point. A fact with no beats yet gives a card with no placement and a hidden
  * connection, ready to place.
  */
-export function promoteFact(db: Db, factId: string, input: PromoteFactInput = {}): PromoteFactResult {
-  const fact = getFact(db, factId);
-  const parent = getCard(db, fact.cardId);
+export async function promoteFact(db: Db, factId: string, input: PromoteFactInput = {}): Promise<PromoteFactResult> {
+  const fact = await getFact(db, factId);
+  const parent = await getCard(db, fact.cardId);
   const type = input.type ?? 'finding';
   assertOneOf(type, CARD_TYPES, 'type');
   const name = input.name === undefined ? nameFromFact(fact.surfaceText) : input.name.trim();
   if (!name) throw new ValidationError('"name" is required.');
 
-  const factBeats = db.select().from(beats).where(and(eq(beats.targetType, 'fact'), eq(beats.targetId, factId))).all();
+  const factBeats = await db.select().from(beats).where(and(eq(beats.targetType, 'fact'), eq(beats.targetId, factId)));
   const published = factBeats.filter((b) => b.status === 'published').length;
   if (published > 0 && !input.confirmPublished) {
     throw new ConfirmationRequiredError(
@@ -62,38 +62,36 @@ export function promoteFact(db: Db, factId: string, input: PromoteFactInput = {}
     );
   }
 
-  const order = storyOrder(getProjectTree(db, parent.projectId)?.structure ?? []);
+  const order = storyOrder((await getProjectTree(db, parent.projectId))?.structure ?? []);
   const rank = (nodeId: string) => {
     const i = order.indexOf(nodeId);
     return i === -1 ? Number.MAX_SAFE_INTEGER : i;
   };
   const first = [...factBeats].sort((a, b) => rank(a.nodeId) - rank(b.nodeId) || a.position - b.position)[0];
 
-  return db.transaction((tx) => {
-    const card = tx.insert(cards).values({ id: newId(), projectId: parent.projectId, type, name }).returning().get();
-    tx.update(facts).set({ cardId: card.id, position: positionBetween() }).where(eq(facts.id, factId)).run();
+  return await db.transaction(async (tx) => {
+      const card = (await tx.insert(cards).values({ id: newId(), projectId: parent.projectId, type, name }).returning())[0]!;
+      await tx.update(facts).set({ cardId: card.id, position: positionBetween() }).where(eq(facts.id, factId));
 
-    if (first) {
-      const last = tx.select().from(beats).where(eq(beats.nodeId, first.nodeId)).orderBy(desc(beats.position)).get();
-      tx.insert(beats)
-        .values({ id: newId(), targetType: 'card', targetId: card.id, nodeId: first.nodeId, kind: 'introduce', audience: first.audience, position: positionBetween(last?.position) })
-        .run();
-    }
+      if (first) {
+        const last = (await tx.select().from(beats).where(eq(beats.nodeId, first.nodeId)).orderBy(desc(beats.position)))[0];
+        await tx.insert(beats)
+                  .values({ id: newId(), targetType: 'card', targetId: card.id, nodeId: first.nodeId, kind: 'introduce', audience: first.audience, position: positionBetween(last?.position) });
+      }
 
-    const connection = tx
-      .insert(connections)
-      .values({ id: newId(), projectId: parent.projectId, fromCardId: card.id, toCardId: parent.id, type: 'related', label: null, readerShouldInfer: false })
-      .returning()
-      .get();
-    if (first) tx.insert(connectionBeats).values({ id: newId(), connectionId: connection.id, nodeId: first.nodeId, kind: 'introduce' }).run();
+      const connection = (await tx
+            .insert(connections)
+            .values({ id: newId(), projectId: parent.projectId, fromCardId: card.id, toCardId: parent.id, type: 'related', label: null, readerShouldInfer: false })
+            .returning())[0]!;
+      if (first) await tx.insert(connectionBeats).values({ id: newId(), connectionId: connection.id, nodeId: first.nodeId, kind: 'introduce' });
 
-    logChange(tx, {
-      projectId: parent.projectId,
-      entityType: 'fact',
-      entityId: factId,
-      change: { op: 'promote', fromCardId: parent.id, toCardId: card.id, connectionId: connection.id },
+      await logChange(tx, {
+              projectId: parent.projectId,
+              entityType: 'fact',
+              entityId: factId,
+              change: { op: 'promote', fromCardId: parent.id, toCardId: card.id, connectionId: connection.id },
+            });
+      await logChange(tx, { projectId: parent.projectId, entityType: 'card', entityId: card.id, change: { op: 'create', type, name, fromFact: factId } });
+      return { card, connection };
     });
-    logChange(tx, { projectId: parent.projectId, entityType: 'card', entityId: card.id, change: { op: 'create', type, name, fromFact: factId } });
-    return { card, connection };
-  });
 }

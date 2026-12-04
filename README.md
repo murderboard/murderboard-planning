@@ -58,7 +58,7 @@ npm run dev:local  # everything on this machine only
 
 On first run the web page asks you to name a project and creates it with three acts. You can also run `npm run db:seed` to create an "Untitled mystery".
 
-`better-sqlite3` is a native module. `npm install` normally downloads a prebuilt binary for your machine; if it has to compile instead, you need the Xcode command line tools (`xcode-select --install`).
+The database is Postgres. Locally it runs in-process through [PGlite](https://pglite.dev) (no server to install); set `DATABASE_URL` to a `postgres://` connection string (for example Supabase) to use a real server instead.
 
 ## Using it on your phone
 
@@ -66,7 +66,7 @@ On first run the web page asks you to name a project and creates it with three a
 
 ## Agents (MCP)
 
-`apps/mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports, and save a brainstorm into it as you talk. It opens the same SQLite file as the app through `packages/core`, so it always sees the current plan. Agents can add and edit but not delete, and can't change what readers have already seen. Set `MURDERBOARD_MCP_READONLY=1` to allow reading only.
+`apps/mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code and other agents can query the plan directly instead of reading exports, and save a brainstorm into it as you talk. It opens the same database as the app through `packages/core`, so it always sees the current plan. Agents can add and edit but not delete, and can't change what readers have already seen. Set `MURDERBOARD_MCP_READONLY=1` to allow reading only.
 
 In this repo, Claude Code picks it up from `.mcp.json` (approve it the first time). To connect Claude Code from other folders, the Claude desktop app or other MCP clients, see [docs/MCP.md](docs/MCP.md). claude.ai on the web and mobile can't connect yet.
 
@@ -117,10 +117,10 @@ packages/core   schema, migrations, database helpers, project logic (shared by e
 apps/api        small Hono API on loopback only; no auth, it is a local tool
 apps/web        Vite and React UI
 apps/mcp        MCP server for agents, over stdio
-data/           the SQLite working file (data/murderboard.db) lives here and is not committed
+data/           the local PGlite database (data/pglite/) lives here and is not committed
 docs/           plan, design notes and how to connect agents (MCP.md)
 ```
 
-The database lives at `data/murderboard.db`. Set `MURDERBOARD_DB` to use a different file.
+The local database lives in the folder `data/pglite`. Set `MURDERBOARD_DB` to use a different folder, or `DATABASE_URL` to use a Postgres server. The old SQLite file (`data/murderboard.db`) is no longer read; it gets imported into the new database by the migration script.
 
 Migrations are applied automatically whenever the database is opened.

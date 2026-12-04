@@ -4,8 +4,8 @@ import { createApp } from '../src/app';
 import type { NoteParser } from '../src/importer';
 
 let opened: OpenedDb;
-beforeEach(() => {
-  opened = openDb(':memory:');
+beforeEach(async () => {
+  opened = await openDb(':memory:');
 });
 afterEach(() => opened.close());
 
@@ -38,7 +38,7 @@ describe('import api', () => {
   it('parses notes into proposals, flags existing matches, and reports per-note failures without leaking details', async () => {
     const app = make(fake);
     const pid = await project(app);
-    const existing = createCard(opened.db, { projectId: pid, type: 'suspect', name: 'Theo' });
+    const existing = await createCard(opened.db, { projectId: pid, type: 'suspect', name: 'Theo' });
     const res = await call<{ results: { name: string; cards: { name: string; match: { id: string } | null; facts: { surfaceText: string; trueText: string; tag: string }[] }[]; error?: string }[] }>(app, 'POST', `/api/projects/${pid}/import/parse`, {
       files: [
         { name: 'theo.md', text: 'Theo' },

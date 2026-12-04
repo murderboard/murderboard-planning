@@ -23,41 +23,39 @@ import {
 
 export type Beat = typeof beats.$inferSelect;
 
-export function getBeat(db: Executor, id: string): Beat {
-  const beat = db.select().from(beats).where(eq(beats.id, id)).get();
+export async function getBeat(db: Executor, id: string): Promise<Beat> {
+  const beat = (await db.select().from(beats).where(eq(beats.id, id)))[0];
   if (!beat) throw new NotFoundError('Beat not found.');
   return beat;
 }
 
 /** Which project does a card or fact belong to? */
-function targetProjectId(db: Executor, type: BeatTargetType, id: string): string {
+async function targetProjectId(db: Executor, type: BeatTargetType, id: string): Promise<string> {
   if (type === 'card') {
-    const card = db.select({ projectId: cards.projectId }).from(cards).where(eq(cards.id, id)).get();
+    const card = (await db.select({ projectId: cards.projectId }).from(cards).where(eq(cards.id, id)))[0];
     if (!card) throw new NotFoundError('Card not found.');
     return card.projectId;
   }
-  const row = db
-    .select({ projectId: cards.projectId })
-    .from(facts)
-    .innerJoin(cards, eq(facts.cardId, cards.id))
-    .where(eq(facts.id, id))
-    .get();
+  const row = (await db
+      .select({ projectId: cards.projectId })
+      .from(facts)
+      .innerJoin(cards, eq(facts.cardId, cards.id))
+      .where(eq(facts.id, id)))[0];
   if (!row) throw new NotFoundError('Fact not found.');
   return row.projectId;
 }
 
-function nodeProjectId(db: Executor, nodeId: string): string {
-  const node = db.select({ projectId: nodes.projectId }).from(nodes).where(eq(nodes.id, nodeId)).get();
+async function nodeProjectId(db: Executor, nodeId: string): Promise<string> {
+  const node = (await db.select({ projectId: nodes.projectId }).from(nodes).where(eq(nodes.id, nodeId)))[0];
   if (!node) throw new NotFoundError('Structure node not found.');
   return node.projectId;
 }
 
-function assertNotDuplicate(db: Executor, b: Pick<Beat, 'targetType' | 'targetId' | 'nodeId' | 'kind'>, exceptId?: string) {
-  const dupe = db
-    .select()
-    .from(beats)
-    .where(and(eq(beats.targetType, b.targetType), eq(beats.targetId, b.targetId), eq(beats.nodeId, b.nodeId), eq(beats.kind, b.kind)))
-    .get();
+async function assertNotDuplicate(db: Executor, b: Pick<Beat, 'targetType' | 'targetId' | 'nodeId' | 'kind'>, exceptId?: string) {
+  const dupe = (await db
+      .select()
+      .from(beats)
+      .where(and(eq(beats.targetType, b.targetType), eq(beats.targetId, b.targetId), eq(beats.nodeId, b.nodeId), eq(beats.kind, b.kind))))[0];
   if (dupe && dupe.id !== exceptId) throw new ValidationError('That beat is already placed there.');
 }
 
@@ -73,7 +71,7 @@ export interface CreateBeatInput {
   retireDisplay?: RetireDisplay | null;
 }
 
-export function createBeat(db: Db, input: CreateBeatInput): Beat {
+export async function createBeat(db: Db, input: CreateBeatInput): Promise<Beat> {
   assertOneOf(input.targetType, BEAT_TARGET_TYPES, 'targetType');
   assertOneOf(input.kind, BEAT_KINDS, 'kind');
   const audience = input.audience ?? 'reader';
@@ -91,34 +89,33 @@ export function createBeat(db: Db, input: CreateBeatInput): Beat {
     throw new ValidationError('"retireDisplay" only applies to a retire beat.');
   }
 
-  return db.transaction((tx) => {
-    const projectId = nodeProjectId(tx, input.nodeId);
-    if (targetProjectId(tx, input.targetType, input.targetId) !== projectId) {
-      throw new ValidationError('The card or fact and the structure node belong to different projects.');
-    }
-    assertNotDuplicate(tx, input);
+  return await db.transaction(async (tx) => {
+      const projectId = await nodeProjectId(tx, input.nodeId);
+      if (await targetProjectId(tx, input.targetType, input.targetId) !== projectId) {
+        throw new ValidationError('The card or fact and the structure node belong to different projects.');
+      }
+      await assertNotDuplicate(tx, input);
 
-    const last = tx.select().from(beats).where(eq(beats.nodeId, input.nodeId)).orderBy(desc(beats.position)).get();
-    const beat = tx
-      .insert(beats)
-      .values({
-        id: newId(),
-        targetType: input.targetType,
-        targetId: input.targetId,
-        nodeId: input.nodeId,
-        kind: input.kind,
-        audience,
-        status,
-        readerText: input.readerText?.trim() || null,
-        note: input.note?.trim() || null,
-        retireDisplay,
-        position: positionBetween(last?.position),
-      })
-      .returning()
-      .get();
-    logChange(tx, { projectId, entityType: 'beat', entityId: beat.id, change: { op: 'create', kind: beat.kind, nodeId: beat.nodeId, targetType: beat.targetType, targetId: beat.targetId } });
-    return beat;
-  });
+      const last = (await tx.select().from(beats).where(eq(beats.nodeId, input.nodeId)).orderBy(desc(beats.position)))[0];
+      const beat = (await tx
+            .insert(beats)
+            .values({
+              id: newId(),
+              targetType: input.targetType,
+              targetId: input.targetId,
+              nodeId: input.nodeId,
+              kind: input.kind,
+              audience,
+              status,
+              readerText: input.readerText?.trim() || null,
+              note: input.note?.trim() || null,
+              retireDisplay,
+              position: positionBetween(last?.position),
+            })
+            .returning())[0]!;
+      await logChange(tx, { projectId, entityType: 'beat', entityId: beat.id, change: { op: 'create', kind: beat.kind, nodeId: beat.nodeId, targetType: beat.targetType, targetId: beat.targetId } });
+      return beat;
+    });
 }
 
 export interface BeatPatch {
@@ -132,8 +129,8 @@ export interface BeatPatch {
 
 const PUBLISHED_PROTECTED = ['kind', 'audience', 'readerText', 'retireDisplay'] as const;
 
-export function updateBeat(db: Db, id: string, patch: BeatPatch, opts: { confirmPublished?: boolean } = {}): Beat {
-  const existing = getBeat(db, id);
+export async function updateBeat(db: Db, id: string, patch: BeatPatch, opts: { confirmPublished?: boolean } = {}): Promise<Beat> {
+  const existing = await getBeat(db, id);
   const set: Partial<typeof beats.$inferInsert> = {};
 
   if (patch.kind !== undefined) {
@@ -175,13 +172,13 @@ export function updateBeat(db: Db, id: string, patch: BeatPatch, opts: { confirm
     }
   }
 
-  return db.transaction((tx) => {
-    if (set.kind && set.kind !== existing.kind) assertNotDuplicate(tx, { ...existing, kind: set.kind }, id);
-    const projectId = nodeProjectId(tx, existing.nodeId);
-    const updated = tx.update(beats).set(set).where(eq(beats.id, id)).returning().get();
-    logChange(tx, { projectId, entityType: 'beat', entityId: id, change: { op: 'update', patch: set, wasStatus: existing.status } });
-    return updated;
-  });
+  return await db.transaction(async (tx) => {
+      if (set.kind && set.kind !== existing.kind) await assertNotDuplicate(tx, { ...existing, kind: set.kind }, id);
+      const projectId = await nodeProjectId(tx, existing.nodeId);
+      const updated = (await tx.update(beats).set(set).where(eq(beats.id, id)).returning())[0]!;
+      await logChange(tx, { projectId, entityType: 'beat', entityId: id, change: { op: 'update', patch: set, wasStatus: existing.status } });
+      return updated;
+    });
 }
 
 export interface MoveBeatResult {
@@ -191,45 +188,44 @@ export interface MoveBeatResult {
 }
 
 /** Move a beat to another structure node. */
-export function moveBeat(db: Db, id: string, input: { nodeId: string; confirmPublished?: boolean }): MoveBeatResult {
-  const existing = getBeat(db, id);
+export async function moveBeat(db: Db, id: string, input: { nodeId: string; confirmPublished?: boolean }): Promise<MoveBeatResult> {
+  const existing = await getBeat(db, id);
   if (existing.nodeId === input.nodeId) return { beat: existing, warnings: [] };
 
   if (existing.status === 'published' && !input.confirmPublished) {
     throw new ConfirmationRequiredError('This beat is published: readers have already seen it in its current place. Moving it will not change what they read.');
   }
 
-  return db.transaction((tx) => {
-    const projectId = nodeProjectId(tx, existing.nodeId);
-    if (nodeProjectId(tx, input.nodeId) !== projectId) {
-      throw new ValidationError('That structure node belongs to a different project.');
-    }
-    assertNotDuplicate(tx, { ...existing, nodeId: input.nodeId }, id);
+  return await db.transaction(async (tx) => {
+      const projectId = await nodeProjectId(tx, existing.nodeId);
+      if (await nodeProjectId(tx, input.nodeId) !== projectId) {
+        throw new ValidationError('That structure node belongs to a different project.');
+      }
+      await assertNotDuplicate(tx, { ...existing, nodeId: input.nodeId }, id);
 
-    const last = tx.select().from(beats).where(eq(beats.nodeId, input.nodeId)).orderBy(desc(beats.position)).get();
-    const beat = tx
-      .update(beats)
-      .set({ nodeId: input.nodeId, position: positionBetween(last?.position) })
-      .where(eq(beats.id, id))
-      .returning()
-      .get();
-    logChange(tx, { projectId, entityType: 'beat', entityId: id, change: { op: 'move', from: existing.nodeId, to: input.nodeId, status: existing.status } });
+      const last = (await tx.select().from(beats).where(eq(beats.nodeId, input.nodeId)).orderBy(desc(beats.position)))[0];
+      const beat = (await tx
+            .update(beats)
+            .set({ nodeId: input.nodeId, position: positionBetween(last?.position) })
+            .where(eq(beats.id, id))
+            .returning())[0]!;
+      await logChange(tx, { projectId, entityType: 'beat', entityId: id, change: { op: 'move', from: existing.nodeId, to: input.nodeId, status: existing.status } });
 
-    const warnings: string[] = [];
-    if (existing.status === 'drafted') warnings.push('This beat is already drafted, so the prose may need to change.');
-    if (existing.status === 'published') warnings.push('This beat is published. Readers have already seen the earlier placement.');
-    return { beat, warnings };
-  });
+      const warnings: string[] = [];
+      if (existing.status === 'drafted') warnings.push('This beat is already drafted, so the prose may need to change.');
+      if (existing.status === 'published') warnings.push('This beat is published. Readers have already seen the earlier placement.');
+      return { beat, warnings };
+    });
 }
 
-export function deleteBeat(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): void {
-  const existing = getBeat(db, id);
+export async function deleteBeat(db: Db, id: string, opts: { confirmPublished?: boolean } = {}): Promise<void> {
+  const existing = await getBeat(db, id);
   if (existing.status === 'published' && !opts.confirmPublished) {
     throw new ConfirmationRequiredError('This beat is published: readers have already seen it.');
   }
-  db.transaction((tx) => {
-    const projectId = nodeProjectId(tx, existing.nodeId);
-    tx.delete(beats).where(eq(beats.id, id)).run();
-    logChange(tx, { projectId, entityType: 'beat', entityId: id, change: { op: 'delete', kind: existing.kind, nodeId: existing.nodeId, status: existing.status } });
-  });
+  await db.transaction(async (tx) => {
+        const projectId = await nodeProjectId(tx, existing.nodeId);
+        await tx.delete(beats).where(eq(beats.id, id));
+        await logChange(tx, { projectId, entityType: 'beat', entityId: id, change: { op: 'delete', kind: existing.kind, nodeId: existing.nodeId, status: existing.status } });
+      });
 }

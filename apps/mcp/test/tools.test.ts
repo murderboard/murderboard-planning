@@ -11,7 +11,7 @@ let opened: OpenedDb;
 let client: Client;
 
 beforeEach(async () => {
-  opened = openDb(':memory:');
+  opened = await openDb(':memory:');
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await createServer(opened.db).connect(serverSide);
   client = new Client({ name: 'test', version: '0' });
@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await client.close();
-  opened.close();
+  await opened.close();
 });
 
 async function call(name: string, args: Record<string, unknown> = {}) {
@@ -27,19 +27,20 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return { text: res.content.map((c) => c.text).join('\n'), isError: !!res.isError };
 }
 
-function seed() {
+async function seed() {
   const db = opened.db;
-  const tree = createProject(db, { title: 'The Orchard' });
+  const tree = await createProject(db, { title: 'The Orchard' });
   const pid = tree.project.id;
   const act = tree.structure[0]!.node;
-  const ch = ['Ch 1', 'Ch 2', 'Ch 3'].map((title) => addNode(db, { projectId: pid, parentId: act.id, kind: 'chapter', title }).id);
-  const note = createCard(db, { projectId: pid, type: 'evidence', name: 'Note' });
-  updateCard(db, note.id, { privateNotes: 'Planted by Jr.' });
-  const fact = createFact(db, { cardId: note.id, surfaceText: 'Sr. wrote it', trueText: 'Jr. wrote it', tag: 'misleading' });
-  createBeat(db, { targetType: 'card', targetId: note.id, nodeId: ch[0]!, kind: 'introduce', audience: 'both' });
-  createBeat(db, { targetType: 'fact', targetId: fact.id, nodeId: ch[1]!, kind: 'surface', audience: 'reader' });
-  createBeat(db, { targetType: 'fact', targetId: fact.id, nodeId: ch[2]!, kind: 'reframe' });
-  createTimelineEvent(db, pid, { whenLabel: 'Night before', publicVersion: 'Sr. writes a note', trueVersion: 'Jr. forges it', cardIds: [note.id] });
+  const ch: string[] = [];
+  for (const title of ['Ch 1', 'Ch 2', 'Ch 3']) ch.push((await addNode(db, { projectId: pid, parentId: act.id, kind: 'chapter', title })).id);
+  const note = await createCard(db, { projectId: pid, type: 'evidence', name: 'Note' });
+  await updateCard(db, note.id, { privateNotes: 'Planted by Jr.' });
+  const fact = await createFact(db, { cardId: note.id, surfaceText: 'Sr. wrote it', trueText: 'Jr. wrote it', tag: 'misleading' });
+  await createBeat(db, { targetType: 'card', targetId: note.id, nodeId: ch[0]!, kind: 'introduce', audience: 'both' });
+  await createBeat(db, { targetType: 'fact', targetId: fact.id, nodeId: ch[1]!, kind: 'surface', audience: 'reader' });
+  await createBeat(db, { targetType: 'fact', targetId: fact.id, nodeId: ch[2]!, kind: 'reframe' });
+  await createTimelineEvent(db, pid, { whenLabel: 'Night before', publicVersion: 'Sr. writes a note', trueVersion: 'Jr. forges it', cardIds: [note.id] });
   return { pid, ch, note, fact };
 }
 
@@ -63,7 +64,7 @@ describe('murderboard mcp', () => {
   });
 
   it('defaults to the only project and lists ids in the outline', async () => {
-    const { ch, note } = seed();
+    const { ch, note } = await seed();
     const { text } = await call('get_outline');
     expect(text).toContain('# The Orchard');
     expect(text).toContain(`Ch 2 [${ch[1]}]`);
@@ -71,15 +72,15 @@ describe('murderboard mcp', () => {
   });
 
   it('asks for a project id when there are several', async () => {
-    seed();
-    createProject(opened.db, { title: 'Other' });
+    await seed();
+    await createProject(opened.db, { title: 'Other' });
     const res = await call('get_outline');
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/2 projects; pass projectId/);
   });
 
   it('keeps the answer key out of what the reader knows', async () => {
-    const { ch } = seed();
+    const { ch } = await seed();
     const mid = await call('what_audience_knows', { nodeId: ch[1] });
     expect(mid.text).toContain('known: "Sr. wrote it"');
     expect(mid.text).not.toMatch(/Jr\.|misleading|Planted/);
@@ -90,7 +91,7 @@ describe('murderboard mcp', () => {
   });
 
   it('shows the full card, with fact ids', async () => {
-    const { note, fact } = seed();
+    const { note, fact } = await seed();
     const { text } = await call('get_card', { cardId: note.id });
     expect(text).toContain('Planted by Jr.');
     expect(text).toContain('Really means');
@@ -98,7 +99,7 @@ describe('murderboard mcp', () => {
   });
 
   it('lays out beats per chapter with the answer key', async () => {
-    const { ch } = seed();
+    const { ch } = await seed();
     const all = await call('get_beat_plan');
     expect(all.text).toMatch(/surface \*\*Note\*\*: "Sr\. wrote it" \(really: "Jr\. wrote it"\) \[misleading\]/);
     const one = await call('get_beat_plan', { nodeId: ch[0] });
@@ -107,7 +108,7 @@ describe('murderboard mcp', () => {
   });
 
   it('serves briefings, the timeline, search and continuity', async () => {
-    const { ch } = seed();
+    const { ch } = await seed();
     expect((await call('get_chapter_briefing', { chapterId: ch[1] })).text).toContain('Chapter 2 briefing: Ch 2');
     const tl = (await call('get_timeline')).text;
     expect(tl).toContain('**Night before**');
@@ -119,7 +120,7 @@ describe('murderboard mcp', () => {
   });
 
   it('reports missing things as tool errors, not crashes', async () => {
-    seed();
+    await seed();
     const res = await call('get_card', { cardId: 'nope' });
     expect(res).toEqual({ text: 'Card not found.', isError: true });
   });

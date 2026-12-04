@@ -12,27 +12,28 @@ let projectId: string;
 let noteId: string;
 let factId: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   window.localStorage.clear();
-  opened = openDb(':memory:');
+  opened = await openDb(':memory:');
   const app = createApp(opened.db);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-  const tree = createProject(opened.db, { title: 'Test mystery' });
+  const tree = await createProject(opened.db, { title: 'Test mystery' });
   projectId = tree.project.id;
-  ch = [1, 2, 3, 4].map((n) => addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: `Ch ${n}` }));
-  noteId = createCard(opened.db, { projectId, type: 'evidence', name: 'Note' }).id;
-  factId = createFact(opened.db, { cardId: noteId, surfaceText: 'Written by Victor Sr.', trueText: 'Written by Victor Jr.', tag: 'misleading' }).id;
+  ch = [];
+  for (const n of [1, 2, 3, 4]) ch.push(await addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: `Ch ${n}` }));
+  noteId = (await createCard(opened.db, { projectId, type: 'evidence', name: 'Note' })).id;
+  factId = (await createFact(opened.db, { cardId: noteId, surfaceText: 'Written by Victor Sr.', trueText: 'Written by Victor Jr.', tag: 'misleading' })).id;
   const beat = (nodeId: string, kind: 'introduce' | 'surface' | 'reframe', type: 'card' | 'fact', id: string, extra: Record<string, unknown> = {}) =>
     createBeat(opened.db, { targetType: type, targetId: id, nodeId, kind, ...extra });
-  beat(ch[0]!.id, 'introduce', 'card', noteId, { audience: 'both' });
-  beat(ch[1]!.id, 'surface', 'fact', factId, { audience: 'reader' });
-  beat(ch[2]!.id, 'reframe', 'fact', factId, { audience: 'reader', readerText: 'A younger hand wrote it' });
+  await beat(ch[0]!.id, 'introduce', 'card', noteId, { audience: 'both' });
+  await beat(ch[1]!.id, 'surface', 'fact', factId, { audience: 'reader' });
+  await beat(ch[2]!.id, 'reframe', 'fact', factId, { audience: 'reader', readerText: 'A younger hand wrote it' });
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  opened.close();
+  await opened.close();
 });
 
 const openKnown = async () => {
@@ -88,9 +89,9 @@ describe('known at chapter', () => {
   });
 
   it('shows the whole story and revealed connections', async () => {
-    const other = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' }).id;
-    createBeat(opened.db, { targetType: 'card', targetId: other, nodeId: ch[0]!.id, kind: 'introduce' });
-    createConnection(opened.db, { projectId, fromCardId: other, toCardId: noteId, label: 'Same ring', revealNodeId: ch[2]!.id });
+    const other = (await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' })).id;
+    await createBeat(opened.db, { targetType: 'card', targetId: other, nodeId: ch[0]!.id, kind: 'introduce' });
+    await createConnection(opened.db, { projectId, fromCardId: other, toCardId: noteId, label: 'Same ring', revealNodeId: ch[2]!.id });
     await openKnown();
     await scrub('Whole story');
     expect(await within(await knownList()).findByText('A younger hand wrote it')).toBeTruthy();
@@ -142,9 +143,9 @@ describe('card drawer', () => {
     await userEvent.type(within(form).getByLabelText('Private notes'), 'Jr. wrote it');
     await userEvent.click(within(form).getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(within(drawer).getByRole('heading', { level: 2 }).textContent).toBe('Torn note'));
-    const saved = opened.sqlite.prepare('SELECT name, aliases, private_notes FROM cards WHERE id = ?').get(noteId) as { name: string; aliases: string; private_notes: string };
+    const saved = (await opened.query('SELECT name, aliases, private_notes FROM cards WHERE id = $1', [noteId]))[0] as { name: string; aliases: string[]; private_notes: string };
     expect(saved).toMatchObject({ name: 'Torn note', private_notes: 'Jr. wrote it' });
-    expect(JSON.parse(saved.aliases)).toEqual(['the letter', 'scrap']);
+    expect(saved.aliases).toEqual(['the letter', 'scrap']);
     // The planner behind the drawer picked up the new name.
     expect(await screen.findByRole('button', { name: 'Open Torn note' })).toBeTruthy();
   });
@@ -156,11 +157,11 @@ describe('card drawer', () => {
     await userEvent.selectOptions(within(form).getByLabelText('Type'), 'suspect');
     await userEvent.click(within(form).getByLabelText(/^Culprit/));
     await userEvent.click(within(form).getByRole('button', { name: 'Save card' }));
-    await waitFor(() => expect(opened.sqlite.prepare('SELECT culprit FROM cards WHERE id = ?').get(noteId)).toEqual({ culprit: 1 }));
+    await waitFor(async () => expect((await opened.query('SELECT culprit FROM cards WHERE id = $1', [noteId]))[0]).toEqual({ culprit: true }));
   });
 
   it('keeps facts folded, with one open at a time', async () => {
-    createFact(opened.db, { cardId: noteId, surfaceText: 'Smells of lavender' });
+    await createFact(opened.db, { cardId: noteId, surfaceText: 'Smells of lavender' });
     const drawer = await openDrawerFromPlanner();
     await within(drawer).findByRole('button', { name: /Written by Victor Sr\./ });
     expect(within(drawer).queryByRole('form', { name: /^Fact:/ })).toBeNull();
@@ -190,8 +191,8 @@ describe('card drawer', () => {
     await userEvent.type(within(fact).getByLabelText("What's really true"), 'Written by a third person');
     await userEvent.click(within(within(fact).getByRole('radiogroup', { name: 'Kind of fact' })).getByRole('radio', { name: 'red herring' }));
     await userEvent.click(within(fact).getByRole('button', { name: 'Save fact' }));
-    await waitFor(() => {
-      const row = opened.sqlite.prepare('SELECT true_text, tag FROM facts WHERE id = ?').get(factId) as { true_text: string; tag: string };
+    await waitFor(async () => {
+      const row = (await opened.query('SELECT true_text, tag FROM facts WHERE id = $1', [factId]))[0] as { true_text: string; tag: string };
       expect(row).toEqual({ true_text: 'Written by a third person', tag: 'red_herring' });
     });
   });
@@ -207,9 +208,9 @@ describe('card drawer', () => {
   });
 
   it('opens from the known view and lists connections and warnings', async () => {
-    const other = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' }).id;
-    createConnection(opened.db, { projectId, fromCardId: other, toCardId: noteId, label: 'Same ring', revealNodeId: ch[2]!.id });
-    createBeat(opened.db, { targetType: 'fact', targetId: createFact(opened.db, { cardId: noteId, surfaceText: 'Unplanted twist' }).id, nodeId: ch[1]!.id, kind: 'reframe' });
+    const other = (await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' })).id;
+    await createConnection(opened.db, { projectId, fromCardId: other, toCardId: noteId, label: 'Same ring', revealNodeId: ch[2]!.id });
+    await createBeat(opened.db, { targetType: 'fact', targetId: (await createFact(opened.db, { cardId: noteId, surfaceText: 'Unplanted twist' })).id, nodeId: ch[1]!.id, kind: 'reframe' });
     render(<App />);
     await userEvent.click(await screen.findByRole('tab', { name: 'Known' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
@@ -228,7 +229,7 @@ describe('card drawer', () => {
     expect(within(next).getByLabelText('Type')).toHaveProperty('value', 'finding');
     expect(await within(next).findByText(/Note: related/)).toBeTruthy();
     expect(within(next).getByRole('button', { name: /Written by Victor Sr\./, expanded: false })).toBeTruthy();
-    const row = opened.sqlite.prepare('SELECT card_id FROM facts WHERE id = ?').get(factId) as { card_id: string };
+    const row = (await opened.query('SELECT card_id FROM facts WHERE id = $1', [factId]))[0] as { card_id: string };
     expect(row.card_id).not.toBe(noteId);
   });
 
@@ -240,7 +241,7 @@ describe('card drawer', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
     await userEvent.click(await within(await screen.findByLabelText('Card drawer')).findByRole('button', { name: 'Delete card' }));
     await waitFor(() => expect(screen.queryByLabelText('Card drawer')).toBeNull());
-    expect(opened.sqlite.prepare('SELECT COUNT(*) AS n FROM cards').get()).toEqual({ n: 0 });
+    expect((await opened.query('SELECT COUNT(*)::int AS n FROM cards'))[0]).toEqual({ n: 0 });
   });
 });
 
@@ -250,17 +251,17 @@ describe('card drawer placement', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open Note' }));
     return screen.findByLabelText('Card drawer');
   };
-  const card = () => opened.sqlite.prepare("SELECT kind, audience, node_id, status, retire_display FROM beats WHERE target_type = 'card' AND target_id = ?").all(noteId) as { kind: string; audience: string; node_id: string; status: string; retire_display: string | null }[];
+  const card = async () => await opened.query("SELECT kind, audience, node_id, status, retire_display FROM beats WHERE target_type = 'card' AND target_id = $1", [noteId]) as { kind: string; audience: string; node_id: string; status: string; retire_display: string | null }[];
 
   it('moves the card to a different chapter or act from the drawer', async () => {
     const drawer = await openDrawerFromPlanner();
     const timeline = await within(drawer).findByRole('group', { name: 'Card placement' });
     const select = within(timeline).getByLabelText('Where: Introduce at Ch 1');
     await userEvent.selectOptions(select, within(select).getByRole('option', { name: /Ch 3/ }));
-    await waitFor(() => expect(card()[0]!.node_id).toBe(ch[2]!.id));
+    await waitFor(async () => expect((await card())[0]!.node_id).toBe(ch[2]!.id));
     const moved = await within(drawer).findByLabelText('Where: Introduce at Ch 3');
     await userEvent.selectOptions(moved, within(moved).getByRole('option', { name: /Act 1/ }));
-    await waitFor(() => expect(card()[0]!.node_id).not.toBe(ch[2]!.id));
+    await waitFor(async () => expect((await card())[0]!.node_id).not.toBe(ch[2]!.id));
   });
 
   it('adds a retire placement for a resolved look, and removes a placement', async () => {
@@ -271,9 +272,9 @@ describe('card drawer placement', () => {
     await userEvent.click(within(add).getByRole('button', { name: 'Place' }));
     const display = await within(drawer).findByLabelText('When it retires at Ch 4');
     await userEvent.selectOptions(display, 'resolved');
-    await waitFor(() => expect(card().find((b) => b.kind === 'retire')).toMatchObject({ retire_display: 'resolved', audience: 'reader' }));
+    await waitFor(async () => expect((await card()).find((b) => b.kind === 'retire')).toMatchObject({ retire_display: 'resolved', audience: 'reader' }));
     await userEvent.click(within(drawer).getByRole('button', { name: 'Remove Retire at Ch 4' }));
-    await waitFor(() => expect(card().some((b) => b.kind === 'retire')).toBe(false));
+    await waitFor(async () => expect((await card()).some((b) => b.kind === 'retire')).toBe(false));
   });
 
   it('adds a fact placement and changes who sees it', async () => {
@@ -286,8 +287,8 @@ describe('card drawer placement', () => {
     await userEvent.click(within(add).getByRole('button', { name: 'Place' }));
     const who = await within(drawer).findByLabelText('Who sees it: Resolve at Ch 4');
     await userEvent.selectOptions(who, 'protagonist');
-    await waitFor(() => {
-      const row = opened.sqlite.prepare("SELECT audience FROM beats WHERE target_type = 'fact' AND kind = 'resolve'").get() as { audience: string } | undefined;
+    await waitFor(async () => {
+      const row = (await opened.query("SELECT audience FROM beats WHERE target_type = 'fact' AND kind = 'resolve'"))[0] as { audience: string } | undefined;
       expect(row?.audience).toBe('protagonist');
     });
   });
@@ -306,12 +307,12 @@ describe('card drawer reference notes', () => {
     await userEvent.type(within(notes).getByLabelText('Section 1 title'), 'Family history');
     await userEvent.type(within(notes).getByLabelText('Section 1 text'), 'An old Philadelphia family.');
     await userEvent.click(within(notes).getByRole('button', { name: 'Save notes' }));
-    const read = () => (opened.sqlite.prepare('SELECT sections FROM cards WHERE id = ?').get(noteId) as { sections: string }).sections;
-    await waitFor(() => expect(JSON.parse(read())).toEqual([{ title: 'Family history', body: 'An old Philadelphia family.' }]));
+    const read = async () => ((await opened.query('SELECT sections FROM cards WHERE id = $1', [noteId]))[0] as { sections: unknown }).sections;
+    await waitFor(async () => expect(await read()).toEqual([{ title: 'Family history', body: 'An old Philadelphia family.' }]));
 
     const again = await within(drawer).findByRole('region', { name: 'Reference notes' });
     await userEvent.click(within(again).getByRole('button', { name: 'Remove section 1' }));
     await userEvent.click(within(again).getByRole('button', { name: 'Save notes' }));
-    await waitFor(() => expect(JSON.parse(read())).toEqual([]));
+    await waitFor(async () => expect(await read()).toEqual([]));
   });
 });

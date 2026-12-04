@@ -289,12 +289,12 @@ aside .phase { color: #777; font-size: .75rem; }
 }
 
 /** The interactive page for everything published so far (the latest snapshot of each chapter). */
-export function buildInteractiveBoard(db: Db, projectId: string, title: string): string {
-  return buildInteractiveHtml(title, latestSnapshots(db, projectId).map((s) => s.readerView));
+export async function buildInteractiveBoard(db: Db, projectId: string, title: string): Promise<string> {
+  return buildInteractiveHtml(title, (await latestSnapshots(db, projectId)).map((s) => s.readerView));
 }
 
-export function writeInteractiveBoard(db: Db, projectId: string, title: string, dir: string): string {
+export async function writeInteractiveBoard(db: Db, projectId: string, title: string, dir: string): Promise<string> {
   mkdirSync(join(dir, 'board'), { recursive: true });
-  writeFileSync(join(dir, INTERACTIVE_PATH), buildInteractiveBoard(db, projectId, title));
+  writeFileSync(join(dir, INTERACTIVE_PATH), await buildInteractiveBoard(db, projectId, title));
   return INTERACTIVE_PATH;
 }

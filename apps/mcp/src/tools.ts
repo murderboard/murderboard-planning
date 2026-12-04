@@ -119,8 +119,8 @@ export function registerTools(server: McpServer, db: Db): void {
     'list_projects',
     { title: 'List projects', description: 'List every Murderboard project with its id.', annotations: READ_ONLY },
     () =>
-      safely(() => {
-        const all = listProjects(db);
+      safely(async () => {
+        const all = await listProjects(db);
         return all.length ? all.map((p) => `- ${p.title} [${p.id}]`).join('\n') : 'There are no projects yet.';
       }),
   );
@@ -133,7 +133,7 @@ export function registerTools(server: McpServer, db: Db): void {
       inputSchema: { projectId: projectIdArg },
       annotations: READ_ONLY,
     },
-    ({ projectId }) => safely(() => formatOutline(getPlanner(db, resolveProjectId(db, projectId)))),
+    ({ projectId }) => safely(async () => formatOutline(await getPlanner(db, await resolveProjectId(db, projectId)))),
   );
 
   server.registerTool(
@@ -150,8 +150,8 @@ export function registerTools(server: McpServer, db: Db): void {
       annotations: READ_ONLY,
     },
     ({ projectId, type, search, includeHidden }) =>
-      safely(() => {
-        const p = getPlanner(db, resolveProjectId(db, projectId));
+      safely(async () => {
+        const p = await getPlanner(db, await resolveProjectId(db, projectId));
         const q = search?.trim().toLowerCase();
         const rows = [
           ...p.cards.map((c) => ({ card: c.card, facts: c.facts.length })),
@@ -173,8 +173,8 @@ export function registerTools(server: McpServer, db: Db): void {
       annotations: READ_ONLY,
     },
     ({ cardId }) =>
-      safely(() => {
-        const d = getCardDetail(db, cardId);
+      safely(async () => {
+        const d = await getCardDetail(db, cardId);
         const ids = d.facts.map(({ fact }, i) => `- Fact ${i + 1}: [${fact.id}]`);
         return [cardMarkdown(d).trimEnd(), '', `## Ids`, '', `- Card: [${d.card.id}]`, ...ids].join('\n');
       }),
@@ -192,7 +192,7 @@ export function registerTools(server: McpServer, db: Db): void {
       },
       annotations: READ_ONLY,
     },
-    ({ projectId, nodeId, audience }) => safely(() => formatKnown(getKnown(db, resolveProjectId(db, projectId), nodeId ?? null, audience ?? 'reader'))),
+    ({ projectId, nodeId, audience }) => safely(async () => formatKnown(await getKnown(db, await resolveProjectId(db, projectId), nodeId ?? null, audience ?? 'reader'))),
   );
 
   server.registerTool(
@@ -203,7 +203,7 @@ export function registerTools(server: McpServer, db: Db): void {
       inputSchema: { projectId: projectIdArg, chapterId: z.string().describe('Chapter id from get_outline.') },
       annotations: READ_ONLY,
     },
-    ({ projectId, chapterId }) => safely(() => buildBriefing(db, resolveProjectId(db, projectId), chapterId)),
+    ({ projectId, chapterId }) => safely(async () => buildBriefing(db, await resolveProjectId(db, projectId), chapterId)),
   );
 
   server.registerTool(
@@ -214,7 +214,7 @@ export function registerTools(server: McpServer, db: Db): void {
       inputSchema: { projectId: projectIdArg, nodeId: z.string().optional() },
       annotations: READ_ONLY,
     },
-    ({ projectId, nodeId }) => safely(() => formatBeatPlan(getPlanner(db, resolveProjectId(db, projectId)), nodeId)),
+    ({ projectId, nodeId }) => safely(async () => formatBeatPlan(await getPlanner(db, await resolveProjectId(db, projectId)), nodeId)),
   );
 
   server.registerTool(
@@ -226,11 +226,11 @@ export function registerTools(server: McpServer, db: Db): void {
       annotations: READ_ONLY,
     },
     ({ projectId }) =>
-      safely(() => {
-        const pid = resolveProjectId(db, projectId);
-        const p = getPlanner(db, pid);
+      safely(async () => {
+        const pid = await resolveProjectId(db, projectId);
+        const p = await getPlanner(db, pid);
         const name = new Map([...p.cards.map((c) => c.card), ...p.hiddenCards].map((c) => [c.id, c.name]));
-        const events = listTimeline(db, pid);
+        const events = await listTimeline(db, pid);
         if (events.length === 0) return 'The timeline is empty.';
         return events
           .map(({ event: e, cardIds }) => {
@@ -252,7 +252,7 @@ export function registerTools(server: McpServer, db: Db): void {
       inputSchema: { projectId: projectIdArg },
       annotations: READ_ONLY,
     },
-    ({ projectId }) => safely(() => formatContinuity(getPlanner(db, resolveProjectId(db, projectId)))),
+    ({ projectId }) => safely(async () => formatContinuity(await getPlanner(db, await resolveProjectId(db, projectId)))),
   );
 }
 

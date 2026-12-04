@@ -45,23 +45,24 @@ let projectId: string;
 let a: string;
 let b: string;
 
-beforeEach(() => {
-  opened = openDb(':memory:');
+beforeEach(async () => {
+  opened = await openDb(':memory:');
   const app = createApp(opened.db);
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
-  const tree = createProject(opened.db, { title: 'Test mystery' });
+  const tree = await createProject(opened.db, { title: 'Test mystery' });
   projectId = tree.project.id;
-  ch = [1, 2, 3].map((n) => addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: `Ch ${n}` }));
-  a = createCard(opened.db, { projectId, type: 'victim', name: 'Della' }).id;
-  b = createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' }).id;
-  createBeat(opened.db, { targetType: 'card', targetId: a, nodeId: ch[0]!.id, kind: 'introduce' });
-  createBeat(opened.db, { targetType: 'card', targetId: b, nodeId: ch[1]!.id, kind: 'introduce' });
+  ch = [];
+  for (const n of [1, 2, 3]) ch.push(await addNode(opened.db, { projectId, parentId: tree.structure[0]!.node.id, kind: 'chapter', title: `Ch ${n}` }));
+  a = (await createCard(opened.db, { projectId, type: 'victim', name: 'Della' })).id;
+  b = (await createCard(opened.db, { projectId, type: 'suspect', name: 'Theo' })).id;
+  await createBeat(opened.db, { targetType: 'card', targetId: a, nodeId: ch[0]!.id, kind: 'introduce' });
+  await createBeat(opened.db, { targetType: 'card', targetId: b, nodeId: ch[1]!.id, kind: 'introduce' });
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  opened.close();
+  await opened.close();
 });
 
 const openBoard = async () => {
@@ -103,8 +104,8 @@ describe('board view', () => {
   });
 
   it('resets a pinned card back to the inherited position', async () => {
-    setCardPosition(opened.db, { projectId, scopeNodeId: ch[0]!.id, cardId: a, x: 10, y: 10 });
-    setCardPosition(opened.db, { projectId, scopeNodeId: ch[1]!.id, cardId: a, x: 99, y: 99 });
+    await setCardPosition(opened.db, { projectId, scopeNodeId: ch[0]!.id, cardId: a, x: 10, y: 10 });
+    await setCardPosition(opened.db, { projectId, scopeNodeId: ch[1]!.id, cardId: a, x: 99, y: 99 });
     await openBoard();
     await scrub('Ch 2');
     await userEvent.click(await cardBtn(/card Della .*\(99,99\) pinned/));
@@ -135,7 +136,7 @@ describe('board view', () => {
   });
 
   it('moves a connection\'s reveal chapter from the panel', async () => {
-    createConnection(opened.db, { projectId, fromCardId: a, toCardId: b, label: 'Hidden link', revealNodeId: ch[1]!.id });
+    await createConnection(opened.db, { projectId, fromCardId: a, toCardId: b, label: 'Hidden link', revealNodeId: ch[1]!.id });
     await openBoard();
     await scrub('Ch 2');
     await userEvent.click(await cardBtn(/link Hidden link/));

@@ -8,7 +8,7 @@ export function createApp(db: Db, options: RouteOptions = {}) {
 
   app.get('/api/health', (c) => c.json({ ok: true }));
 
-  app.get('/api/projects', (c) => c.json({ projects: listProjects(db) }));
+  app.get('/api/projects', async (c) => c.json({ projects: await listProjects(db) }));
 
   app.post('/api/projects', async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
@@ -21,15 +21,15 @@ export function createApp(db: Db, options: RouteOptions = {}) {
       return c.json({ error: '"acts" must be an array of strings.' }, 400);
     }
     try {
-      const tree = createProject(db, { title, ...(acts ? { acts: acts as string[] } : {}) });
+      const tree = await createProject(db, { title, ...(acts ? { acts: acts as string[] } : {}) });
       return c.json(tree, 201);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : 'Could not create the project.' }, 400);
     }
   });
 
-  app.get('/api/projects/:id', (c) => {
-    const tree = getProjectTree(db, c.req.param('id'));
+  app.get('/api/projects/:id', async (c) => {
+    const tree = await getProjectTree(db, c.req.param('id'));
     return tree ? c.json(tree) : c.json({ error: 'Project not found.' }, 404);
   });
 
