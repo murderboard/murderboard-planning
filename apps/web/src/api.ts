@@ -16,8 +16,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Called once on a 401, to renew the sign-in session. Set by the app when sign-in is on. */
+let renewSession: (() => Promise<boolean>) | null = null;
+export const setSessionRenewer = (fn: (() => Promise<boolean>) | null) => {
+  renewSession = fn;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  let res = await fetch(path, init);
+  if (res.status === 401 && renewSession && (await renewSession())) res = await fetch(path, init);
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code);
   return body as T;

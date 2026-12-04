@@ -544,3 +544,7 @@ textarea.input, .app :is(main, .sheet) textarea:not([class]) { min-height: 90px;
 .timeline-view, .export-view, .import-view { display: flex; flex-direction: column; gap: 12px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Sign-in */
+.signin-page { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: var(--space-4, 16px); padding: 24px 16px; }
+.account-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 4px; margin-top: 8px; border-top: 1px solid var(--color-divider); }

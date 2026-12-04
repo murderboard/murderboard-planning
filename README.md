@@ -60,6 +60,10 @@ On first run the web page asks you to name a project and creates it with three a
 
 The database is Postgres. Locally it runs in-process through [PGlite](https://pglite.dev) (no server to install); set `DATABASE_URL` to a `postgres://` connection string (for example Supabase) to use a real server instead.
 
+## Signing in (hosted use)
+
+Locally there is no sign-in; the API only listens on your own machine. When it is hosted, set `CLERK_SECRET_KEY`, `VITE_CLERK_PUBLISHABLE_KEY` and an allowlist (`ALLOWED_USER_IDS` or `ALLOWED_EMAILS`); see `.env.example`. Everything under `/api` then needs a signed-in, allowed person (the Clerk session cookie or a Bearer token). The allowlist matters because anyone can create a Clerk account; being signed in to Clerk is not enough. On Vercel, or with `REQUIRE_AUTH=1`, the server refuses all requests if sign-in isn't configured rather than serving the plan open. Also turn on Clerk's sign-up restrictions in its dashboard so strangers can't create accounts at all.
+
 ## Using it on your phone
 
 `npm run dev` listens on your network. On the same Wi-Fi, open the `Network:` address Vite prints (for example `http://192.168.1.23:5173`), or find your laptop's address with `ipconfig getifaddr en0`. Allow incoming connections if macOS asks. Only the web server is exposed: it forwards `/api` to the API, which stays on loopback. There is no login, so anyone on the same network can open and edit it. On a network you don't trust, use `npm run dev:local`, which serves only this machine.

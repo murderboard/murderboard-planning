@@ -1,3 +1,4 @@
+import { AccountMenu } from './AuthGate';
 import type { PlannerData } from '@murderboard/core';
 import { ExportView } from './ExportView';
 import { ChevronRight } from './icons';
@@ -33,6 +34,7 @@ export function MoreView({ data, sub, onSub, reload }: { data: PlannerData; sub:
             </li>
           ))}
         </ul>
+        <AccountMenu />
       </section>
     );
   }

@@ -1,10 +1,19 @@
 import { Hono } from 'hono';
+import { requireAuth, type Authenticator } from './auth';
 import { registerPlannerRoutes, type RouteOptions } from './routes';
 import { createProject, getProjectTree, listProjects, type Db } from '@murderboard/core';
 
 /** Build the HTTP app around a database. Kept separate from the server so tests can call it directly. */
-export function createApp(db: Db, options: RouteOptions = {}) {
+export interface AppOptions extends RouteOptions {
+  /** Checks who is signed in. Leave out for the local tool on loopback, which has no sign-in. */
+  authenticate?: Authenticator;
+  /** Refuse everything unless `authenticate` is set. True whenever the app is reachable from the internet. */
+  requireAuth?: boolean;
+}
+
+export function createApp(db: Db, options: AppOptions = {}) {
   const app = new Hono();
+  if (options.authenticate || options.requireAuth) app.use('/api/*', requireAuth(options.authenticate ?? null));
 
   app.get('/api/health', (c) => c.json({ ok: true }));
 
