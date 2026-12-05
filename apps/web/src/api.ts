@@ -47,6 +47,11 @@ async function renewWithTimeout(): Promise<boolean> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res = await fetchWithTimeout(path, init);
   if (res.status === 401 && renewSession && (await renewWithTimeout())) res = await fetchWithTimeout(path, init);
+  // The server couldn't check sign-in for a moment (it is a lookup that can blip); reading is safe to try once more.
+  if (res.status === 503 && (init?.method ?? 'GET') === 'GET') {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    res = await fetchWithTimeout(path, init);
+  }
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code);
   return body as T;

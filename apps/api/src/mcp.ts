@@ -6,6 +6,7 @@ import { fetchAuthorizationServerMetadata } from '@clerk/mcp-tools/server';
 import { createServer } from '@murderboard/mcp';
 import type { Db } from '@murderboard/core';
 import { Hono } from 'hono';
+import { AuthUnavailableError } from './auth';
 import { cors } from 'hono/cors';
 
 export interface McpRouteOptions {
@@ -72,7 +73,13 @@ export function registerMcpRoutes(app: Hono, db: Db, options: McpRouteOptions): 
     async (c, next) => {
       const info = c.get('mcpAuth' as never) as AuthInfo | undefined;
       const userId = info?.extra?.userId;
-      if (typeof userId !== 'string' || !(await options.isAllowed(userId))) return c.json({ error: 'Not allowed.' }, 403);
+      if (typeof userId !== 'string') return c.json({ error: 'Not allowed.' }, 403);
+      try {
+        if (!(await options.isAllowed(userId))) return c.json({ error: 'Not allowed.' }, 403);
+      } catch (err) {
+        if (err instanceof AuthUnavailableError) return c.json({ error: 'Could not check sign-in just now. Try again in a moment.' }, 503);
+        throw err;
+      }
       return next();
     },
     streamableHttpHandler(() => createServer(db, { readOnly: options.readOnly ?? false }), WebStandardStreamableHTTPServerTransport),

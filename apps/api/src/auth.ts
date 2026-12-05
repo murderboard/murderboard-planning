@@ -15,6 +15,13 @@ export interface ClerkAuthConfig {
   emailsOf?: (userId: string) => Promise<string[]>;
 }
 
+/** Clerk couldn't be asked who this is, so we don't know whether they're allowed. Not the same as "no". */
+export class AuthUnavailableError extends Error {
+  constructor() {
+    super('Could not check sign-in right now.');
+  }
+}
+
 const list = (value: string | undefined) => (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Reads the allowlist and Clerk keys from the environment. Returns null when Clerk isn't configured. */
@@ -50,9 +57,12 @@ export function clerkAllowlist(config: ClerkAuthConfig): (userId: string) => Pro
         allowedCache.set(userId, Date.now() + 10 * 60_000);
         return true;
       }
-    } catch {
-      return false;
+    } catch (err) {
+      // Not a refusal: Clerk didn't answer. Saying "not allowed" here would lock the owner out on a blip.
+      console.error(`Could not look up the email addresses for ${userId}:`, err);
+      throw new AuthUnavailableError();
     }
+    console.warn(`Refused ${userId}: no allowed user id or verified email matches. Add the id to ALLOWED_USER_IDS to let them in.`);
     return false;
   };
 }
@@ -90,7 +100,13 @@ export function requireAuth(authenticate: Authenticator | null): MiddlewareHandl
     // Closed by default: hosted without auth configured refuses everything rather than serving it open.
     if (!authenticate) return c.json({ error: 'Sign-in is not configured on this server.' }, 503);
     const token = tokenFrom({ authorization: c.req.header('authorization'), cookie: c.req.header('cookie') });
-    const who = token ? await authenticate(token) : null;
+    let who: { userId: string } | null = null;
+    try {
+      who = token ? await authenticate(token) : null;
+    } catch (err) {
+      if (err instanceof AuthUnavailableError) return c.json({ error: 'Could not check your sign-in just now. Try again in a moment.' }, 503);
+      throw err;
+    }
     if (!who) return c.json({ error: token ? 'Not allowed.' : 'Sign in required.' }, token ? 403 : 401);
     c.set('userId' as never, who.userId as never);
     return next();

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb, type OpenedDb } from '@murderboard/core';
 import { createApp } from '../src/app';
-import { clerkAuthenticator, clerkConfigFromEnv, tokenFrom } from '../src/auth';
+import { AuthUnavailableError, clerkAuthenticator, clerkConfigFromEnv, tokenFrom } from '../src/auth';
 
 let opened: OpenedDb;
 beforeEach(async () => {
@@ -42,9 +42,18 @@ describe('the allowlist', () => {
     expect(await nobody('good-user_christina')).toBeNull();
   });
 
-  it('refuses when the email lookup fails', async () => {
+  it('says it could not check, rather than refusing, when the email lookup fails', async () => {
     const a = authenticate({ allowedEmails: ['christina@example.com'], emailsOf: async () => { throw new Error('clerk down'); } });
-    expect(await a('good-user_christina')).toBeNull();
+    await expect(a('good-user_christina')).rejects.toBeInstanceOf(AuthUnavailableError);
+  });
+
+  it('answers 503 (try again) instead of 403 when the check could not be made', async () => {
+    const authenticate503 = async () => {
+      throw new AuthUnavailableError();
+    };
+    const app = createApp(opened.db, { authenticate: authenticate503, requireAuth: true });
+    const res = await app.request('/api/projects', { headers: { authorization: 'Bearer anything' } });
+    expect(res.status).toBe(503);
   });
 
   it('reads its settings from the environment', () => {
