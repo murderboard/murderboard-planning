@@ -31,7 +31,7 @@ export async function buildApp(env: NodeJS.ProcessEnv = process.env) {
   if (clerk && !clerk.allowedUserIds?.length && !clerk.allowedEmails?.length) console.warn('Clerk is configured but ALLOWED_USER_IDS and ALLOWED_EMAILS are both empty, so nobody can sign in.');
   const importModel = env.MURDERBOARD_IMPORT_MODEL ?? DEFAULT_IMPORT_MODEL;
   const apiKey = env.ANTHROPIC_API_KEY;
-  const app = createApp(db, { store, ...(clerk ? { authenticate: clerkAuthenticator(clerk) } : {}), requireAuth: hosted, importModel, ...(apiKey ? { parseNote: createClaudeParser(apiKey, importModel) } : {}) });
+  const app = createApp(db, { store, ...(clerk ? { authenticate: clerkAuthenticator(clerk) } : {}), requireAuth: hosted, ...(env.CRON_SECRET ? { cronSecret: env.CRON_SECRET } : {}), importModel, ...(apiKey ? { parseNote: createClaudeParser(apiKey, importModel) } : {}) });
 
   // Claude on the web reaches the plan through /mcp, once MCP_RESOURCE_URL (its public address) is set.
   const publishableKey = env.CLERK_PUBLISHABLE_KEY ?? env.VITE_CLERK_PUBLISHABLE_KEY;

@@ -29,6 +29,12 @@
       }
     },
     {
+      "source": "/cron/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
       "source": "/mcp",
       "destination": {
         "service": "api"
@@ -45,6 +51,12 @@
       "destination": {
         "service": "web"
       }
+    }
+  ],
+  "crons": [
+    {
+      "path": "/cron/backup",
+      "schedule": "17 7 * * *"
     }
   ]
 }

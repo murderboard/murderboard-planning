@@ -150,6 +150,9 @@ export function ExportView({ data }: { data: PlannerData }) {
           <a className="btn btn-secondary" href={`/api/projects/${projectId}/export.zip`} download>
             Download zip
           </a>{' '}
+          <a className="btn btn-secondary" href={`/api/projects/${projectId}/backup.json`} download>
+            Download backup
+          </a>{' '}
           <button type="button" onClick={() => void write()} disabled={!files?.outputDir}>
             Write files
           </button>

@@ -68,6 +68,12 @@ Locally there is no sign-in; the API only listens on your own machine. When it i
 
 `vercel.json` defines two services in one project: the web app (`apps/web`, static) and the API (`apps/api/src/index.ts`, a Hono function), with `/api/*` routed to the API. Import the repo in Vercel with the Services preset and set the environment from `.env.example` (`DATABASE_URL` with Supabase's pooler URL, the Supabase storage keys, and the Clerk keys and allowlist). Hosted, the API refuses to start without a real database and file storage instead of falling back to throwaway ones. Run `npm run db:migrate` against `DATABASE_URL` before a deploy that changes the schema (set `SKIP_MIGRATIONS=1` to stop the function doing it on startup).
 
+## Backups
+
+- **Nightly:** once a day a scheduled job (Vercel cron, `/cron/backup`) saves each project's `project.json` to your storage bucket as `backups/<project id>/<date>.json` and drops the copy from 30 days ago. It needs `CRON_SECRET` set in Vercel (any long random string); without it the route is off.
+- **By hand:** the Export tab has **Download backup**, a single JSON file of the whole plan. Keep a copy somewhere that isn't your Supabase account.
+- **Not covered:** published board images and other generated files live in storage but aren't copied; they can be regenerated from the plan. There is no in-app restore yet, so a backup is for rebuilding by hand or with a script.
+
 ## Share links
 
 On the Export tab, once a chapter is published, **Share links** makes a link like `https://<your site>/s/<long random token>` that opens the interactive board for anyone, with no sign-in. It shows only the published reader view (never private notes, true readings or unpublished beats), is marked `noindex`, and can be revoked at any time. Unknown and revoked links look identical. Everything else under `/api` still needs sign-in.

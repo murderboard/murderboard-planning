@@ -310,6 +310,11 @@ async function projectJson(ctx: Ctx): Promise<string> {
   return JSON.stringify(data, null, 2) + '\n';
 }
 
+/** The whole project as one JSON document: everything needed to rebuild it. Used for backups. */
+export async function buildProjectJson(db: Db, projectId: string): Promise<string> {
+  return projectJson(await load(db, projectId));
+}
+
 /** Every generated file for a project, ready to write. */
 export async function buildExport(db: Db, projectId: string): Promise<ExportFile[]> {
   const ctx = await load(db, projectId);

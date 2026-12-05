@@ -16,6 +16,7 @@ export * from './known';
 export * from './cardDetail';
 export * from './suspicion';
 export * from './timeline';
+export * from './backups';
 export * from './bible';
 export * from './exportFiles';
 export * from './files';

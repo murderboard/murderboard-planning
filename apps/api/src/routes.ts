@@ -8,6 +8,7 @@ import {
   addNode,
   applyImport,
   buildBriefing,
+  buildProjectJson,
   findMatches,
   normalizeProposal,
   buildInteractiveBoard,
@@ -261,6 +262,13 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     const title = (await getPlanner(db, id)).project.title;
     const files = await buildExport(db, id);
     return zipResponse(c, `${slugify(title)}-bible`, Object.fromEntries(files.map((f) => [f.path, f.content])));
+  });
+  // A single-file backup of the whole plan, to keep somewhere of your own.
+  app.get('/api/projects/:id/backup.json', async (c) => {
+    const id = c.req.param('id');
+    const title = (await getPlanner(db, id)).project.title;
+    const stamp = new Date().toISOString().slice(0, 10);
+    return c.body(await buildProjectJson(db, id), 200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${slugify(title)}-backup-${stamp}.json"` });
   });
   app.get('/api/projects/:id/boards.zip', async (c) => {
     const id = c.req.param('id');
