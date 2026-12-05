@@ -14,3 +14,10 @@ createRoot(document.getElementById('root')!).render(
     </AuthGate>
   </StrictMode>,
 );
+
+// Installable app: the service worker keeps the app shell available offline. Production only, so dev reloads stay simple.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
