@@ -22,9 +22,31 @@ export const setSessionRenewer = (fn: (() => Promise<boolean>) | null) => {
   renewSession = fn;
 };
 
+/** How long to wait for the server before giving up, so a stalled connection shows an error instead of loading forever. */
+const REQUEST_TIMEOUT_MS = 30_000;
+const RENEW_TIMEOUT_MS = 10_000;
+
+async function fetchWithTimeout(path: string, init?: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(path, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error('The server took too long to answer. Check your connection and try again.');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function renewWithTimeout(): Promise<boolean> {
+  if (!renewSession) return false;
+  return Promise.race([renewSession().catch(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), RENEW_TIMEOUT_MS))]);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let res = await fetch(path, init);
-  if (res.status === 401 && renewSession && (await renewSession())) res = await fetch(path, init);
+  let res = await fetchWithTimeout(path, init);
+  if (res.status === 401 && renewSession && (await renewWithTimeout())) res = await fetchWithTimeout(path, init);
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code);
   return body as T;

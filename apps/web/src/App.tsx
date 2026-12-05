@@ -36,6 +36,32 @@ const storeProject = (id: string) => {
   }
 };
 
+const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+/** "Loading…", and after a few seconds a note and a way to retry, since a server that has been idle can be slow to wake. */
+function SlowLoading({ onRetry }: { onRetry: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <>
+      <p className="muted">Loading…</p>
+      {slow && (
+        <>
+          <p className="muted small">Still loading. The server can take a few seconds to wake up after sitting idle.</p>
+          <p>
+            <button type="button" onClick={onRetry}>
+              Try again
+            </button>
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
 export function App() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [projects, setProjects] = useState<Project[]>([]);
@@ -92,11 +118,24 @@ export function App() {
         <p className="kicker" style={{ marginTop: 24 }}>
           Murder Board
         </p>
-        {load.state === 'loading' && <p className="muted">Loading…</p>}
+        {load.state === 'loading' && <SlowLoading onRetry={() => void refresh()} />}
         {load.state === 'error' && (
-          <p role="alert" className="error">
-            Could not reach the API: {load.message}. Is it running? (<code>npm run dev</code>)
-          </p>
+          <>
+            <p role="alert" className="error">
+              Could not load the plan: {load.message}
+              {isLocal && (
+                <>
+                  {' '}
+                  Is it running? (<code>npm run dev</code>)
+                </>
+              )}
+            </p>
+            <p>
+              <button type="button" onClick={() => void refresh()}>
+                Try again
+              </button>
+            </p>
+          </>
         )}
         {load.state === 'empty' && <NewProject onCreate={create} />}
       </main>
