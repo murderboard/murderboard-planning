@@ -3,10 +3,9 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
-import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import { drizzle as drizzlePostgres } from 'drizzle-orm/postgres-js';
-import { migrate as migratePostgres } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+import { applyMigrations } from './migrations';
 import * as schema from './schema';
 
 /** Works the same on PGlite (local files and tests) and on Postgres (Supabase). */
@@ -24,8 +23,6 @@ export interface OpenedDb {
   query: <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
   close: () => Promise<void>;
 }
-
-const MIGRATIONS_FOLDER = join(import.meta.dirname, '../drizzle');
 
 /**
  * Where the database is, unless told otherwise: DATABASE_URL (a Postgres connection string, e.g. Supabase),
@@ -49,7 +46,7 @@ export async function openDb(target: string = defaultDbTarget()): Promise<Opened
     const client = postgres(target, { prepare: false, // One connection per serverless instance: the pooler does the sharing.
       max: Number(process.env.DATABASE_POOL_MAX ?? (process.env.VERCEL ? 1 : 5)) });
     const db = drizzlePostgres(client, { schema });
-    if (process.env.SKIP_MIGRATIONS !== '1') await migratePostgres(db, { migrationsFolder: MIGRATIONS_FOLDER });
+    if (process.env.SKIP_MIGRATIONS !== '1') await applyMigrations(db);
     return { db, query: async (text, params = []) => (await client.unsafe(text, params as never[])) as never, close: () => client.end() };
   }
 
@@ -62,7 +59,7 @@ export async function openDb(target: string = defaultDbTarget()): Promise<Opened
   mkdirSync(target, { recursive: true });
   const client = new PGlite(target);
   const db = drizzlePglite(client, { schema });
-  await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  await applyMigrations(db);
   return { db, query: async (text, params = []) => (await client.query(text, params)).rows as never, close: () => client.close() };
 }
 
@@ -70,7 +67,7 @@ let template: Promise<Blob | File> | undefined;
 function migratedTemplate(): Promise<Blob | File> {
   template ??= (async () => {
     const client = new PGlite();
-    await migratePglite(drizzlePglite(client, { schema }), { migrationsFolder: MIGRATIONS_FOLDER });
+    await applyMigrations(drizzlePglite(client, { schema }));
     const dump = await client.dumpDataDir('none');
     await client.close();
     return dump;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { cards, layouts, nodes, openDb, projects, type OpenedDb } from '../src';
 import { createProject } from '../src/projects';
+import { join } from 'node:path';
 import { newId } from '../src/ids';
 
 let opened: OpenedDb;
@@ -75,5 +76,13 @@ describe('integrity', () => {
     await pin(act.id);
     await expect(() => pin(null)).rejects.toMatchObject({ cause: { message: expect.stringMatching(/unique/i) } });
     await expect(() => pin(act.id)).rejects.toMatchObject({ cause: { message: expect.stringMatching(/unique/i) } });
+  });
+});
+
+describe('bundled migrations', () => {
+  it('match the drizzle/ folder (run `npm run db:generate` after changing the schema)', async () => {
+    const { buildMigrationsSource } = await import('../scripts/bundle-migrations.mjs');
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync(join(import.meta.dirname, '../src/migrations.generated.ts'), 'utf8')).toBe(buildMigrationsSource());
   });
 });
