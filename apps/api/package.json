@@ -9,8 +9,11 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.11.0",
     "@clerk/backend": "^3.36.0",
+    "@clerk/mcp-tools": "^1.0.0",
     "@hono/node-server": "^2.1.9",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@murderboard/core": "*",
+    "@murderboard/mcp": "*",
     "fflate": "^0.8.3",
     "hono": "^4.13.19"
   }

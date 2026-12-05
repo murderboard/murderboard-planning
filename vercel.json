@@ -29,6 +29,18 @@
       }
     },
     {
+      "source": "/mcp",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/.well-known/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "web"

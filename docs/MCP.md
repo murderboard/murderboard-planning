@@ -77,12 +77,18 @@ Some tools return the answer key: true readings, private notes, who the culprit 
 
 Anything a tool returns goes to the model provider like the rest of the chat. Keep that in mind before connecting a client you don't otherwise trust with the plan.
 
-## Remote access (not built)
+## Remote access (claude.ai on the web and phone)
 
-claude.ai on the web and the mobile apps can only use servers reachable at a public HTTPS URL. Supporting them would need:
+When the app is hosted, the same server is available at `https://<your site>/mcp`. Claude signs in through Clerk's OAuth, so nothing is exposed without sign-in, and only people on your allowlist (`ALLOWED_USER_IDS` / `ALLOWED_EMAILS`) get in even if they have a Clerk account. Not even the tool list is public. The same safeguards as the local server apply: nothing can be deleted, and changes to published content are refused.
 
-1. **An HTTP transport.** The MCP SDK includes Streamable HTTP, so this is a small change to `apps/mcp/src/server.ts`.
-2. **A public address.** Either a tunnel to this machine (Cloudflare Tunnel, ngrok), which works only while the laptop is on, or hosting the server and database somewhere.
-3. **Authentication.** There is no login today, and the plan includes the answer key, so it must not be exposed without auth. claude.ai custom connectors expect OAuth. A plain bearer token is enough for clients that let you set headers.
+**One-time setup**
 
-Until then, use the desktop app or Claude Code.
+1. In the Clerk dashboard open **Agents → MCP servers → Add MCP server** and enter the exact address, e.g. `https://plothack.com/mcp`. If it asks, turn on **Include Audience** under OAuth applications → Settings, and **Allow public clients to connect**.
+2. In Vercel add `MCP_RESOURCE_URL` with that same address, plus `CLERK_PUBLISHABLE_KEY` if only `VITE_CLERK_PUBLISHABLE_KEY` is set (either works). Optionally set `MURDERBOARD_MCP_READONLY=1` to offer only the read tools. Redeploy.
+3. In claude.ai go to **Settings → Connectors → Add custom connector** and enter the same address. Sign in with Clerk when asked.
+
+Use the one address everywhere. A token is only accepted for the address it was issued for, so a mismatch shows up as "invalid token".
+
+If `MCP_RESOURCE_URL` isn't set, `/mcp` doesn't exist.
+
+Anything a tool returns goes to the model provider, as above.

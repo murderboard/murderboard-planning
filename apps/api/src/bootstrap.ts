@@ -1,7 +1,8 @@
 import { join, resolve } from 'node:path';
 import { defaultDbTarget, localStore, openDb, supabaseStore, type FileStore } from '@murderboard/core';
 import { createApp } from './app';
-import { clerkAuthenticator, clerkConfigFromEnv } from './auth';
+import { clerkAllowlist, clerkAuthenticator, clerkConfigFromEnv } from './auth';
+import { registerMcpRoutes } from './mcp';
 import { createClaudeParser, DEFAULT_IMPORT_MODEL } from './importer';
 
 /** True when the app is reachable from the internet (Vercel, or REQUIRE_AUTH=1). */
@@ -31,5 +32,15 @@ export async function buildApp(env: NodeJS.ProcessEnv = process.env) {
   const importModel = env.MURDERBOARD_IMPORT_MODEL ?? DEFAULT_IMPORT_MODEL;
   const apiKey = env.ANTHROPIC_API_KEY;
   const app = createApp(db, { store, ...(clerk ? { authenticate: clerkAuthenticator(clerk) } : {}), requireAuth: hosted, importModel, ...(apiKey ? { parseNote: createClaudeParser(apiKey, importModel) } : {}) });
+
+  // Claude on the web reaches the plan through /mcp, once MCP_RESOURCE_URL (its public address) is set.
+  const publishableKey = env.CLERK_PUBLISHABLE_KEY ?? env.VITE_CLERK_PUBLISHABLE_KEY;
+  if (env.MCP_RESOURCE_URL) {
+    if (!clerk || !publishableKey) console.warn('MCP_RESOURCE_URL is set but Clerk is not fully configured (CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY), so /mcp is off.');
+    else {
+      const readOnly = ['1', 'true', 'yes'].includes((env.MURDERBOARD_MCP_READONLY ?? '').toLowerCase());
+      registerMcpRoutes(app, db, { resourceUrl: env.MCP_RESOURCE_URL, isAllowed: clerkAllowlist(clerk), readOnly, clerk: { secretKey: clerk.secretKey, publishableKey } });
+    }
+  }
   return { app, dbTarget, store };
 }

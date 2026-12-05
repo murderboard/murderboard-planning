@@ -24,10 +24,10 @@ export function clerkConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ClerkA
 }
 
 /**
- * Verify a Clerk session token and check the person is on the allowlist. An empty allowlist lets nobody in:
- * signing in with Clerk alone is not enough, because anyone could create a Clerk account.
+ * Whether a Clerk user is on the allowlist. An empty allowlist lets nobody in: signing in with Clerk alone
+ * is not enough, because anyone could create a Clerk account.
  */
-export function clerkAuthenticator(config: ClerkAuthConfig): Authenticator {
+export function clerkAllowlist(config: ClerkAuthConfig): (userId: string) => Promise<boolean> {
   const ids = new Set(config.allowedUserIds ?? []);
   const emails = new Set((config.allowedEmails ?? []).map((e) => e.toLowerCase()));
   const clerk = config.emailsOf ? null : createClerkClient({ secretKey: config.secretKey });
@@ -38,9 +38,29 @@ export function clerkAuthenticator(config: ClerkAuthConfig): Authenticator {
       // Only verified addresses count; an unverified one proves nothing.
       return user.emailAddresses.filter((e) => e.verification?.status === 'verified').map((e) => e.emailAddress);
     });
-  const verify = config.verify ?? (async (token: string) => verifyToken(token, { secretKey: config.secretKey }));
   const allowedCache = new Map<string, number>();
 
+  return async (userId) => {
+    if (ids.has(userId)) return true;
+    if (emails.size === 0) return false;
+    const cachedUntil = allowedCache.get(userId);
+    if (cachedUntil && cachedUntil > Date.now()) return true;
+    try {
+      if ((await emailsOf(userId)).some((e) => emails.has(e.toLowerCase()))) {
+        allowedCache.set(userId, Date.now() + 10 * 60_000);
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+}
+
+/** Verify a Clerk session token and check the person is on the allowlist. */
+export function clerkAuthenticator(config: ClerkAuthConfig): Authenticator {
+  const isAllowed = clerkAllowlist(config);
+  const verify = config.verify ?? (async (token: string) => verifyToken(token, { secretKey: config.secretKey }));
   return async (token) => {
     let userId: string;
     try {
@@ -48,19 +68,7 @@ export function clerkAuthenticator(config: ClerkAuthConfig): Authenticator {
     } catch {
       return null;
     }
-    if (ids.has(userId)) return { userId };
-    if (emails.size === 0) return null;
-    const cachedUntil = allowedCache.get(userId);
-    if (cachedUntil && cachedUntil > Date.now()) return { userId };
-    try {
-      if ((await emailsOf(userId)).some((e) => emails.has(e.toLowerCase()))) {
-        allowedCache.set(userId, Date.now() + 10 * 60_000);
-        return { userId };
-      }
-    } catch {
-      return null;
-    }
-    return null;
+    return (await isAllowed(userId)) ? { userId } : null;
   };
 }
 
