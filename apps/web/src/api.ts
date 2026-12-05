@@ -102,6 +102,9 @@ export const api = {
   writeExport: (projectId: string) => send<{ outputDir: string; written: string[]; unchanged: string[]; removed: string[] }>('POST', `/api/projects/${projectId}/export`),
 
   publishChapter: (nodeId: string) => send<{ snapshot: SnapshotSummary; warnings: string[]; files: string[] }>('POST', `/api/nodes/${nodeId}/publish`),
+  shares: (projectId: string) => request<{ shares: ShareLink[] }>(`/api/projects/${projectId}/shares`).then((r) => r.shares),
+  createShare: (projectId: string, label?: string) => send<{ share: ShareLink }>('POST', `/api/projects/${projectId}/shares`, { label: label ?? null }).then((r) => r.share),
+  revokeShare: (id: string) => send('DELETE', `/api/shares/${id}`),
   snapshots: (projectId: string) => request<{ snapshots: SnapshotSummary[] }>(`/api/projects/${projectId}/snapshots`).then((r) => r.snapshots),
   importStatus: () => request<{ available: boolean; model: string }>('/api/import/status'),
   importParse: (projectId: string, files: { name: string; text: string }[]) =>
@@ -144,4 +147,12 @@ export interface SnapshotSummary {
   chapterTitle: string;
   cardCount: number;
   imagePath: string | null;
+}
+
+/** A link anyone can open to see the published boards. */
+export interface ShareLink {
+  id: string;
+  token: string;
+  label: string | null;
+  createdAt: string;
 }

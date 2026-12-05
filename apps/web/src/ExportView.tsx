@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PlannerData } from '@murderboard/core';
 import { api, type SnapshotSummary } from './api';
+import { ShareLinks } from './ShareLinks';
 
 /** Preview a chapter briefing, and write the generated bible into the output folder. */
 export function ExportView({ data }: { data: PlannerData }) {
@@ -126,6 +127,7 @@ export function ExportView({ data }: { data: PlannerData }) {
             </a>
           </p>
         )}
+        {latest.length > 0 && <ShareLinks projectId={projectId} />}
         <div className="published-boards">
           {latest.map((s) => (
             <figure key={s.id}>

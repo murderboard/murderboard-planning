@@ -1,0 +1,7 @@
+[mcp_servers.murderboard]
+command = "npx"
+args = [
+    "--no-install",
+    "tsx",
+    "apps/mcp/src/server.ts",
+]

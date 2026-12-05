@@ -111,4 +111,26 @@ describe('publishing from the export tab', () => {
     expect(existsSync(join(out, 'boards/01-ch-1.png'))).toBe(true);
     expect(screen.getByRole('link', { name: 'Open the interactive board' }).getAttribute('href')).toMatch(/interactive\.html$/);
   });
+
+  it('makes, copies and revokes a share link', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await openTab('Export');
+    expect(screen.queryByRole('group', { name: 'Share links' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish chapter' }));
+    const group = await screen.findByRole('group', { name: 'Share links' });
+
+    await userEvent.type(within(group).getByLabelText('Link label'), 'Beta readers');
+    await userEvent.click(within(group).getByRole('button', { name: 'Create link' }));
+    const field = (await within(group).findByLabelText('Link for Beta readers')) as HTMLInputElement;
+    expect(field.value).toMatch(/\/s\/[A-Za-z0-9_-]{40,}$/);
+
+    await userEvent.click(within(group).getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(field.value);
+
+    await userEvent.click(within(group).getByRole('button', { name: 'Revoke' }));
+    await waitFor(() => expect(within(group).queryByLabelText('Link for Beta readers')).toBeNull());
+    expect((await opened.query('SELECT COUNT(*)::int AS n FROM shares WHERE revoked_at IS NOT NULL'))[0]).toEqual({ n: 1 });
+  });
 });

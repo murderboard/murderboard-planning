@@ -23,4 +23,5 @@ export * from './readerView';
 export * from './render';
 export * from './publish';
 export * from './interactive';
+export * from './shares';
 export * from './importPlan';

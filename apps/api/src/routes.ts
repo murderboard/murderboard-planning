@@ -54,6 +54,10 @@ import {
   updateNode,
   type Db,
   contentTypeFor,
+  createShare,
+  findShare,
+  listShares,
+  revokeShare,
   localStore,
   slugify,
   snapshotImageFiles,
@@ -266,6 +270,25 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     entries['board/index.html'] = await buildInteractiveBoard(db, id, title);
     return zipResponse(c, `${slugify(title)}-boards`, entries);
   });
+  // Share links: made and revoked here (signed in), opened by anyone with the link at /s/:token.
+  app.get('/api/projects/:id/shares', async (c) => c.json({ shares: (await listShares(db, c.req.param('id'))).map(shareSummary) }));
+  app.post('/api/projects/:id/shares', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { label?: unknown };
+    if (body.label !== undefined && body.label !== null && typeof body.label !== 'string') throw new ValidationError('"label" must be a string.');
+    return c.json({ share: shareSummary(await createShare(db, c.req.param('id'), body.label as string | null | undefined)) }, 201);
+  });
+  app.delete('/api/shares/:id', async (c) => {
+    await revokeShare(db, c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.get('/s/:token', async (c) => {
+    const found = await findShare(db, c.req.param('token'));
+    const headers = { 'x-robots-tag': 'noindex, nofollow', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+    // Unknown and revoked links look the same, so a link can't be probed.
+    if (!found) return c.html('<!doctype html><meta name="robots" content="noindex"><title>Not available</title><p style="font:16px Georgia,serif;padding:2em">This link isn\'t available.</p>', 404, headers);
+    const page = await buildInteractiveBoard(db, found.share.projectId, found.projectTitle);
+    return c.html(page.replace('<head>', '<head>\n<meta name="robots" content="noindex, nofollow">\n<meta name="referrer" content="no-referrer">'), 200, headers);
+  });
   // Stored files (board images, the interactive page) served back from wherever the store keeps them.
   app.get('/api/files/*', async (c) => {
     if (!store) return c.json({ error: 'No file storage is configured.' }, 404);
@@ -331,6 +354,10 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     }
     return c.json(await applyImport(db, c.req.param('id'), body.items as never));
   });
+}
+
+function shareSummary(s: { id: string; token: string; label: string | null; createdAt: Date }) {
+  return { id: s.id, token: s.token, label: s.label, createdAt: s.createdAt };
 }
 
 function snapshotSummary(s: Awaited<ReturnType<typeof getSnapshot>>) {

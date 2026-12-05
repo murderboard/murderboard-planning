@@ -548,3 +548,12 @@ textarea.input, .app :is(main, .sheet) textarea:not([class]) { min-height: 90px;
 /* Sign-in */
 .signin-page { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: var(--space-4, 16px); padding: 24px 16px; }
 .account-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 4px; margin-top: 8px; border-top: 1px solid var(--color-divider); }
+
+/* Share links */
+.share-links { margin: 16px 0; }
+.share-new { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.share-new input { flex: 1 1 200px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-bg); }
+.share-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.share-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.share-label { font-weight: 600; min-width: 6ch; }
+.share-list input { flex: 1 1 220px; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface); font-size: 13px; }

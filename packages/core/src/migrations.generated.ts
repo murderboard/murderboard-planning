@@ -11,5 +11,11 @@ export const MIGRATIONS: { tag: string; when: number; breakpoints: boolean; quer
     "when": 1796420789861,
     "breakpoints": true,
     "query": "-- Supabase publishes every table in the public schema through its REST API, and the publishable key is\n-- visible in the browser. Turning on row-level security with no policies makes that API see nothing.\n-- The app is unaffected: it connects as the database owner, which bypasses RLS.\nDO $$\nDECLARE t text;\nBEGIN\n  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP\n    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);\n  END LOOP;\nEND $$;\n"
+  },
+  {
+    "tag": "0002_shares",
+    "when": 1796475763686,
+    "breakpoints": true,
+    "query": "CREATE TABLE \"shares\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"project_id\" text NOT NULL,\n\t\"token\" text NOT NULL,\n\t\"label\" text,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\t\"revoked_at\" timestamp with time zone,\n\tCONSTRAINT \"shares_token_unique\" UNIQUE(\"token\")\n);\n--> statement-breakpoint\nALTER TABLE \"shares\" ADD CONSTRAINT \"shares_project_id_projects_id_fk\" FOREIGN KEY (\"project_id\") REFERENCES \"public\".\"projects\"(\"id\") ON DELETE cascade ON UPDATE no action;\n--> statement-breakpoint\nALTER TABLE \"shares\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];

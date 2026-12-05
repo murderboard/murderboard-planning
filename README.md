@@ -68,6 +68,10 @@ Locally there is no sign-in; the API only listens on your own machine. When it i
 
 `vercel.json` defines two services in one project: the web app (`apps/web`, static) and the API (`apps/api/src/index.ts`, a Hono function), with `/api/*` routed to the API. Import the repo in Vercel with the Services preset and set the environment from `.env.example` (`DATABASE_URL` with Supabase's pooler URL, the Supabase storage keys, and the Clerk keys and allowlist). Hosted, the API refuses to start without a real database and file storage instead of falling back to throwaway ones. Run `npm run db:migrate` against `DATABASE_URL` before a deploy that changes the schema (set `SKIP_MIGRATIONS=1` to stop the function doing it on startup).
 
+## Share links
+
+On the Export tab, once a chapter is published, **Share links** makes a link like `https://<your site>/s/<long random token>` that opens the interactive board for anyone, with no sign-in. It shows only the published reader view (never private notes, true readings or unpublished beats), is marked `noindex`, and can be revoked at any time. Unknown and revoked links look identical. Everything else under `/api` still needs sign-in.
+
 ## Using it on your phone
 
 `npm run dev` listens on your network. On the same Wi-Fi, open the `Network:` address Vite prints (for example `http://192.168.1.23:5173`), or find your laptop's address with `ipconfig getifaddr en0`. Allow incoming connections if macOS asks. Only the web server is exposed: it forwards `/api` to the API, which stays on loopback. There is no login, so anyone on the same network can open and edit it. On a network you don't trust, use `npm run dev:local`, which serves only this machine.

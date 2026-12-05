@@ -26,6 +26,7 @@ describe('migrations', () => {
       'layouts',
       'nodes',
       'projects',
+      'shares',
       'snapshots',
       'suspicion',
       'timeline_event_cards',

@@ -23,6 +23,12 @@
       }
     },
     {
+      "source": "/s/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "web"

@@ -336,6 +336,21 @@ export const suspicion = pgTable(
   (t) => [primaryKey({ columns: [t.cardId, t.nodeId] })],
 );
 
+/**
+ * Links that show a project's published boards to anyone who has the link. The token is the whole secret:
+ * long and random, revocable, and it only ever leads to what readers have already seen.
+ */
+export const shares = pgTable('shares', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  label: text('label'),
+  createdAt: createdAt(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+});
+
 /** Public-vs-truth master timeline. */
 export const timelineEvents = pgTable('timeline_events', {
   id: text('id').primaryKey(),
