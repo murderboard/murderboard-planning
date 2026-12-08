@@ -10,6 +10,10 @@ export interface ClerkAuthConfig {
   allowedUserIds?: string[];
   /** Email addresses allowed in. Needs one extra lookup per user, cached. */
   allowedEmails?: string[];
+  /** Clerk's public JWT key (PEM). With it, sessions are checked here without a network call to Clerk. */
+  jwtKey?: string;
+  /** How long to wait for Clerk when checking a session (milliseconds). */
+  verifyTimeoutMs?: number;
   /** For tests: stand-ins for Clerk's verification and user lookup. */
   verify?: (token: string) => Promise<{ sub: string }>;
   emailsOf?: (userId: string) => Promise<string[]>;
@@ -22,12 +26,20 @@ export class AuthUnavailableError extends Error {
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AuthUnavailableError()), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 const list = (value: string | undefined) => (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Reads the allowlist and Clerk keys from the environment. Returns null when Clerk isn't configured. */
 export function clerkConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ClerkAuthConfig | null {
   if (!env.CLERK_SECRET_KEY) return null;
-  return { secretKey: env.CLERK_SECRET_KEY, allowedUserIds: list(env.ALLOWED_USER_IDS), allowedEmails: list(env.ALLOWED_EMAILS).map((e) => e.toLowerCase()) };
+  return { secretKey: env.CLERK_SECRET_KEY, ...(env.CLERK_JWT_KEY ? { jwtKey: env.CLERK_JWT_KEY } : {}), allowedUserIds: list(env.ALLOWED_USER_IDS), allowedEmails: list(env.ALLOWED_EMAILS).map((e) => e.toLowerCase()) };
 }
 
 /**
@@ -70,12 +82,17 @@ export function clerkAllowlist(config: ClerkAuthConfig): (userId: string) => Pro
 /** Verify a Clerk session token and check the person is on the allowlist. */
 export function clerkAuthenticator(config: ClerkAuthConfig): Authenticator {
   const isAllowed = clerkAllowlist(config);
-  const verify = config.verify ?? (async (token: string) => verifyToken(token, { secretKey: config.secretKey }));
+  const verify = config.verify ?? (async (token: string) => verifyToken(token, { secretKey: config.secretKey, ...(config.jwtKey ? { jwtKey: config.jwtKey } : {}) }));
   return async (token) => {
     let userId: string;
     try {
-      userId = (await verify(token)).sub;
-    } catch {
+      // Checking a session may need a call out to Clerk (unless CLERK_JWT_KEY is set). Don't wait on it forever.
+      userId = (await withTimeout(verify(token), config.verifyTimeoutMs ?? 8000)).sub;
+    } catch (err) {
+      if (err instanceof AuthUnavailableError) {
+        console.error('Clerk did not answer in time while checking a session.');
+        throw err;
+      }
       return null;
     }
     return (await isAllowed(userId)) ? { userId } : null;

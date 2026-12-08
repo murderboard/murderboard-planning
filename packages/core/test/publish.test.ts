@@ -94,7 +94,7 @@ describe('rendering', () => {
     await story();
     const svg = renderBoardSvg(await buildReaderView(db(), f.projectId, f.chapters[1]!.id));
     expect(renderBoardSvg(await buildReaderView(db(), f.projectId, f.chapters[1]!.id))).toBe(svg);
-    const png = renderBoardPng(svg);
+    const png = await renderBoardPng(svg);
     expect([...png.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
     const empty = await buildReaderView(db(), f.projectId, f.chapters[5]!.id);
     expect(renderBoardSvg({ ...empty, cards: [], connections: [] })).toContain('Nothing on the board yet.');

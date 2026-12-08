@@ -1,11 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePostgres } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { applyMigrations } from './migrations';
+import { applyMigrations, migrationCount } from './migrations';
 import * as schema from './schema';
 
 /** Works the same on PGlite (local files and tests) and on Postgres (Supabase). */
@@ -46,14 +45,17 @@ export async function openDb(target: string = defaultDbTarget()): Promise<Opened
     const client = postgres(target, { prepare: false, // One connection per serverless instance: the pooler does the sharing.
       max: Number(process.env.DATABASE_POOL_MAX ?? (process.env.VERCEL ? 1 : 5)) });
     const db = drizzlePostgres(client, { schema });
-    if (process.env.SKIP_MIGRATIONS !== '1') await applyMigrations(db);
+    if (process.env.SKIP_MIGRATIONS !== '1' && !(await migrationsCurrent(client))) await applyMigrations(db);
     return { db, query: async (text, params = []) => (await client.unsafe(text, params as never[])) as never, close: () => client.end() };
   }
 
+  // The in-process database is only for local use and tests, so it is loaded on demand: it is large and slows a cold start.
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { drizzle: drizzlePglite } = await import('drizzle-orm/pglite');
   const inMemory = target === ':memory:' || target.startsWith('memory://');
   if (inMemory) {
     // Migrate once per process, then start every throwaway database from that snapshot.
-    const client = await PGlite.create({ loadDataDir: await migratedTemplate() });
+    const client = await PGlite.create({ loadDataDir: await migratedTemplate(PGlite, drizzlePglite) });
     return { db: drizzlePglite(client, { schema }), query: async (text, params = []) => (await client.query(text, params)).rows as never, close: () => client.close() };
   }
   mkdirSync(target, { recursive: true });
@@ -64,13 +66,23 @@ export async function openDb(target: string = defaultDbTarget()): Promise<Opened
 }
 
 let template: Promise<Blob | File> | undefined;
-function migratedTemplate(): Promise<Blob | File> {
+function migratedTemplate(PGliteClass: typeof PGlite, drizzlePglite: (c: PGlite, o: { schema: typeof schema }) => unknown): Promise<Blob | File> {
   template ??= (async () => {
-    const client = new PGlite();
+    const client = new PGliteClass();
     await applyMigrations(drizzlePglite(client, { schema }));
     const dump = await client.dumpDataDir('none');
     await client.close();
     return dump;
   })();
   return template;
+}
+
+/** One quick question instead of re-running every migration on every cold start. False when unsure, so migrations then run. */
+async function migrationsCurrent(client: ReturnType<typeof postgres>): Promise<boolean> {
+  try {
+    const rows = await client`select count(*)::int as n from drizzle.__drizzle_migrations`;
+    return (rows[0]?.n as number | undefined) === migrationCount();
+  } catch {
+    return false;
+  }
 }

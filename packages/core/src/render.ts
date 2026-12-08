@@ -2,7 +2,6 @@
  * Draws a reader view as a murder board: corkboard, pinned index cards, red string. Pure functions of the
  * view, so a stored snapshot always renders the same picture.
  */
-import { Resvg } from '@resvg/resvg-js';
 import type { ReaderView, ReaderViewCard } from './readerView';
 
 const CARD_W = 220;
@@ -114,6 +113,8 @@ ${view.cards.length === 0 ? `<text x="${width / 2}" y="${height / 2}" text-ancho
 `;
 }
 
-export function renderBoardPng(svg: string): Uint8Array {
+/** The picture as a PNG. The renderer is loaded on first use, since it is large and most requests never need it. */
+export async function renderBoardPng(svg: string): Promise<Uint8Array> {
+  const { Resvg } = await import('@resvg/resvg-js');
   return new Resvg(svg, { font: { loadSystemFonts: true, defaultFontFamily: 'DejaVu Serif' }, fitTo: { mode: 'original' } }).render().asPng();
 }

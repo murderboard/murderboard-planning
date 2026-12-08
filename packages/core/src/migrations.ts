@@ -16,3 +16,6 @@ export async function applyMigrations(db: unknown): Promise<void> {
   const d = db as { dialect: { migrate: (m: unknown, session: unknown, config: unknown) => Promise<void> }; session: unknown };
   await d.dialect.migrate(bundledMigrations(), d.session, {});
 }
+
+/** How many migrations ship with this code. */
+export const migrationCount = () => MIGRATIONS.length;

@@ -47,6 +47,11 @@ describe('the allowlist', () => {
     await expect(a('good-user_christina')).rejects.toBeInstanceOf(AuthUnavailableError);
   });
 
+  it('says it could not check when Clerk never answers a session check', async () => {
+    const a = clerkAuthenticator({ secretKey: 'sk', allowedUserIds: ['user_christina'], verify: () => new Promise(() => {}), verifyTimeoutMs: 50 });
+    await expect(a('anything')).rejects.toBeInstanceOf(AuthUnavailableError);
+  });
+
   it('answers 503 (try again) instead of 403 when the check could not be made', async () => {
     const authenticate503 = async () => {
       throw new AuthUnavailableError();

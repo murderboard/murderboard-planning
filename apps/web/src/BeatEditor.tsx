@@ -33,6 +33,23 @@ export function BeatSheet({
   const save = (patch: BeatPatch) => run(() => withConfirm((c) => api.updateBeat(beat.id, patch, c)));
   // Remounting the select after a move puts it back on the beat's real place if a confirmation was declined.
   const [moveKey, setMoveKey] = useState(0);
+  // Set once the beat is deleted, so text still waiting to save when the sheet closes isn't sent for a beat that is gone.
+  const deleted = useRef(false);
+  const [removing, setRemoving] = useState<{ busy: boolean; error?: string }>({ busy: false });
+
+  /** Delete first, then close, so a slow or failed delete is visible here instead of the sheet vanishing as if it worked. */
+  const remove = async () => {
+    setRemoving({ busy: true });
+    try {
+      const done = await withConfirm((c) => api.deleteBeat(beat.id, c));
+      if (done === undefined) return setRemoving({ busy: false }); // declined at the confirmation
+      deleted.current = true;
+      onDeleted();
+      await run(async () => {}); // reload the plan
+    } catch (err) {
+      setRemoving({ busy: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  };
 
   return (
     <Sheet label="Beat editor" kicker={card?.card.name} title={fact ? fact.surfaceText : 'Card beat'} closeLabel="Close editor" onClose={onClose}>
@@ -61,24 +78,22 @@ export function BeatSheet({
           ))}
         </select>
       </div>
-      <AutoText id="beat-reader" label="Reader-facing text" value={beat.readerText ?? ''} placeholder="What appears on the reader's board" onSave={(v) => save({ readerText: v || null })} />
-      <AutoText id="beat-note" label="Private note" value={beat.note ?? ''} placeholder="Only you see this" onSave={(v) => save({ note: v || null })} />
-      <button
-        type="button"
-        className="btn btn-secondary btn-danger"
-        onClick={() => {
-          onDeleted();
-          void run(() => withConfirm((c) => api.deleteBeat(beat.id, c)));
-        }}
-      >
-        Delete beat
+      <AutoText skip={deleted} id="beat-reader" label="Reader-facing text" value={beat.readerText ?? ''} placeholder="What appears on the reader's board" onSave={(v) => save({ readerText: v || null })} />
+      <AutoText skip={deleted} id="beat-note" label="Private note" value={beat.note ?? ''} placeholder="Only you see this" onSave={(v) => save({ note: v || null })} />
+      {removing.error && (
+        <p role="alert" className="error">
+          Could not delete the beat: {removing.error}
+        </p>
+      )}
+      <button type="button" className="btn btn-secondary btn-danger" disabled={removing.busy} onClick={() => void remove()}>
+        {removing.busy ? 'Deleting…' : 'Delete beat'}
       </button>
     </Sheet>
   );
 }
 
 /** A textarea that saves after a pause in typing, when it loses focus, and when the sheet closes. */
-function AutoText({ id, label, value, placeholder, onSave }: { id: string; label: string; value: string; placeholder: string; onSave: (v: string) => unknown }) {
+function AutoText({ id, label, value, placeholder, onSave, skip }: { skip: { current: boolean }; id: string; label: string; value: string; placeholder: string; onSave: (v: string) => unknown }) {
   const [text, setText] = useState(value);
   const saved = useRef(value);
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; text: string } | null>(null);
@@ -87,7 +102,7 @@ function AutoText({ id, label, value, placeholder, onSave }: { id: string; label
 
   const flush = () => {
     const p = pending.current;
-    if (!p) return;
+    if (!p || skip.current) return;
     clearTimeout(p.timer);
     pending.current = null;
     const next = p.text.trim();

@@ -187,6 +187,43 @@ describe('plan view', () => {
     await waitFor(async () => expect((await beatRow())?.readerText).toBe('A body in the library'));
   });
 
+  it('deletes a beat from the editor', async () => {
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    render(<App />);
+    await userEvent.click(await chip(/Introduce Della in Ch 1/));
+    await userEvent.click(within(await editor()).getByRole('button', { name: 'Delete beat' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Introduce Della in Ch 1/ })).toBeNull());
+    expect(screen.queryByLabelText('Beat editor')).toBeNull();
+    expect(await beatRow()).toBeUndefined();
+  });
+
+  it('deletes a beat with unsaved text in the editor, without bringing it back', async () => {
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    render(<App />);
+    await userEvent.click(await chip(/Introduce Della in Ch 1/));
+    const sheet = within(await editor());
+    fireEvent.change(sheet.getByLabelText('Reader-facing text'), { target: { value: 'typed just before deleting' } });
+    await userEvent.click(sheet.getByRole('button', { name: 'Delete beat' }));
+    await waitFor(() => expect(screen.queryByLabelText('Beat editor')).toBeNull());
+    await new Promise((r) => setTimeout(r, 600));
+    expect(await beatRow()).toBeUndefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the editor open and says so when a delete fails', async () => {
+    await createBeat(opened.db, { targetType: 'card', targetId: cardId, nodeId: ch[0]!.id, kind: 'introduce' });
+    const app = createApp(opened.db);
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      init?.method === 'DELETE' ? Promise.resolve(Response.json({ error: 'The server is having trouble.' }, { status: 503 })) : app.request(url, init),
+    );
+    render(<App />);
+    await userEvent.click(await chip(/Introduce Della in Ch 1/));
+    await userEvent.click(within(await editor()).getByRole('button', { name: 'Delete beat' }));
+    expect((await within(await editor()).findByRole('alert')).textContent).toMatch(/Could not delete the beat: The server is having trouble/);
+    expect(within(await editor()).getByRole('button', { name: 'Delete beat' })).toBeTruthy();
+    expect(await beatRow()).toBeDefined();
+  });
+
   it('lists every act and chapter across the grid', async () => {
     render(<App />);
     await screen.findByRole('grid', { name: 'Beat planner' });

@@ -274,7 +274,7 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     const id = c.req.param('id');
     const title = (await getPlanner(db, id)).project.title;
     const entries: Record<string, Uint8Array | string> = {};
-    for (const snap of await latestSnapshots(db, id)) for (const f of snapshotImageFiles(snap)) entries[f.path] = f.data;
+    for (const snap of await latestSnapshots(db, id)) for (const f of await snapshotImageFiles(snap)) entries[f.path] = f.data;
     entries['board/index.html'] = await buildInteractiveBoard(db, id, title);
     return zipResponse(c, `${slugify(title)}-boards`, entries);
   });
@@ -324,7 +324,7 @@ export function registerPlannerRoutes(app: Hono, db: Db, options: RouteOptions =
     return c.html(await buildInteractiveBoard(db, id, (await getPlanner(db, id)).project.title));
   });
   app.get('/api/snapshots/:id/board.svg', async (c) => c.body(renderBoardSvg((await getSnapshot(db, c.req.param('id'))).readerView), 200, { 'content-type': 'image/svg+xml' }));
-  app.get('/api/snapshots/:id/board.png', async (c) => c.body(Buffer.from(renderBoardPng(renderBoardSvg((await getSnapshot(db, c.req.param('id'))).readerView))), 200, { 'content-type': 'image/png' }));
+  app.get('/api/snapshots/:id/board.png', async (c) => c.body(Buffer.from(await renderBoardPng(renderBoardSvg((await getSnapshot(db, c.req.param('id'))).readerView))), 200, { 'content-type': 'image/png' }));
   // Bulk import: parse notes into a proposal, then apply what the author approves
   app.get('/api/import/status', (c) => c.json({ available: !!options.parseNote, model: options.importModel ?? DEFAULT_IMPORT_MODEL }));
   app.post('/api/projects/:id/import/parse', async (c) => {

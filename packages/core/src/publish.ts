@@ -59,12 +59,12 @@ export function imageBaseName(view: ReaderView): string {
 }
 
 /** The three files drawn from a snapshot: its SVG, PNG and reader-view JSON, keyed by relative path. */
-export function snapshotImageFiles(snapshot: Snapshot): { path: string; data: string | Uint8Array }[] {
+export async function snapshotImageFiles(snapshot: Snapshot): Promise<{ path: string; data: string | Uint8Array }[]> {
   const base = imageBaseName(snapshot.readerView);
   const svg = renderBoardSvg(snapshot.readerView);
   return [
     { path: `${base}.svg`, data: svg },
-    { path: `${base}.png`, data: renderBoardPng(svg) },
+    { path: `${base}.png`, data: await renderBoardPng(svg) },
     { path: `${base}.json`, data: JSON.stringify(snapshot.readerView, null, 2) + '\n' },
   ];
 }
@@ -72,7 +72,7 @@ export function snapshotImageFiles(snapshot: Snapshot): { path: string; data: st
 /** Write a snapshot's SVG, PNG and JSON into a folder or store. Returns the relative paths. */
 export async function writeSnapshotImages(snapshot: Snapshot, target: string | FileStore): Promise<string[]> {
   const store = asStore(target);
-  const files = snapshotImageFiles(snapshot);
+  const files = await snapshotImageFiles(snapshot);
   for (const f of files) await store.put(f.path, f.data);
   return files.map((f) => f.path);
 }
